@@ -17,6 +17,7 @@ use App\Models\Standing;
 use App\Models\StoryVideo;
 use App\Models\User;
 use App\Models\UserPrediction;
+use App\Services\Agent\AgentImages;
 use App\Services\Agent\AgentMedia;
 use App\Services\Articles\ArticlePublisher;
 use App\Services\BreakingNewsDesk;
@@ -361,18 +362,27 @@ class AgentController extends Controller
     /**
      * POST /api/agent/articles: saved as a draft. With "publish": true it also goes live in the same
      * call, under the same rules as POST /articles/{id}/publish (403, and nothing saved, while an admin
-     * has switched agent publishing off).
+     * has switched agent publishing off). Optional featured_image (a picture URL on our own site, e.g. one
+     * from POST /images) and category (one articles already use). "body" and "summary" are accepted as
+     * other names for content and excerpt.
      */
     public function storeArticle(Request $request, ArticlePublisher $publisher): JsonResponse
     {
+        $this->aliasArticleFields($request);
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'content' => ['required', 'string', 'max:100000'],
             'excerpt' => ['nullable', 'string', 'max:500'],
+            'featured_image' => ['nullable', 'string', 'max:2048'],
+            'category' => ['nullable', 'string', 'max:100'],
             'match_id' => ['nullable', 'integer'],
             'sources' => ['nullable', 'array', 'max:20'], 'sources.*' => ['string', 'url', 'max:2048'],
             'publish' => ['nullable', 'boolean'],
         ]);
+        $checked = $this->articleImagesAndCategory($data);
+        if ($checked instanceof JsonResponse) {
+            return $checked;
+        }
         $publish = (bool) ($data['publish'] ?? false);
         if ($publish && ($closed = $this->publishingClosed())) {
             return $closed;
@@ -384,9 +394,10 @@ class AgentController extends Controller
         }
         $blog = Blog::create([
             'title' => $data['title'], 'slug' => $slug, 'content' => $data['content'], 'excerpt' => $data['excerpt'] ?? null,
+            'featured_image' => $checked['featured_image'] ?? null,
             'status' => 'draft', 'published_at' => null, 'author_name' => $request->user()->name,
             'metadata' => array_filter(['source' => 'agent', 'created_by' => $request->user()->id, 'match_id' => $data['match_id'] ?? null,
-                'sources' => $data['sources'] ?? null]),
+                'sources' => $data['sources'] ?? null, 'category' => $checked['category'] ?? null]),
         ]);
         if ($publish) {
             $publisher->publish($blog, ArticlePublisher::ACTOR_AGENT, $request->user()->id);
@@ -396,8 +407,10 @@ class AgentController extends Controller
     }
 
     /**
-     * PATCH /api/agent/articles/{id}: edit one of the agent's own articles ("publish" true/false works as
-     * the publish/unpublish endpoints). Articles a person wrote stay read-only to the agent.
+     * PATCH /api/agent/articles/{id}: edit one of the agent's own articles, drafts and published ones alike:
+     * title, content, excerpt, featured_image, category ("publish" true/false works as the publish/unpublish
+     * endpoints). A published article keeps its slug, author and publish date. Articles a person or another
+     * agent account wrote stay read-only (403).
      */
     public function updateArticle(Request $request, int $id, ArticlePublisher $publisher): JsonResponse
     {
@@ -405,16 +418,49 @@ class AgentController extends Controller
         if ($blog instanceof JsonResponse) {
             return $blog;
         }
+        $this->aliasArticleFields($request);
         $data = $request->validate([
             'title' => ['sometimes', 'string', 'max:255'],
             'content' => ['sometimes', 'string', 'max:100000'],
             'excerpt' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'featured_image' => ['sometimes', 'nullable', 'string', 'max:2048'],
+            'category' => ['sometimes', 'nullable', 'string', 'max:100'],
             'publish' => ['sometimes', 'boolean'],
         ]);
+        $checked = $this->articleImagesAndCategory($data);
+        if ($checked instanceof JsonResponse) {
+            return $checked;
+        }
         if (array_key_exists('publish', $data) && ($closed = $this->publishingClosed())) {
             return $closed;
         }
-        $blog->update(collect($data)->only(['title', 'content', 'excerpt'])->all());
+        $blog->fill(collect($data)->only(['title', 'content', 'excerpt'])->all());
+        if (array_key_exists('featured_image', $data)) {
+            $blog->featured_image = $checked['featured_image'] ?? null;
+        }
+        if (array_key_exists('category', $data)) {
+            $metadata = $blog->metadata ?? [];
+            if ($checked['category'] ?? null) {
+                $metadata['category'] = $checked['category'];
+            } else {
+                unset($metadata['category']);
+            }
+            $blog->metadata = $metadata;
+        }
+        if ($blog->isDirty()) {
+            if ($blog->isDirty('title') && $blog->status !== 'published') {
+                // A draft's address follows its title (as before), never taking another article's slug.
+                $base = Str::slug((string) $blog->title) ?: 'draft';
+                $slug = $base;
+                for ($i = 2; Blog::where('slug', $slug)->whereKeyNot($blog->id)->exists(); $i++) {
+                    $slug = "{$base}-{$i}";
+                }
+                $blog->slug = $slug;
+            }
+            // Saved without model events: Blog's updating hook would give a published article a new slug from its new title.
+            Blog::withoutEvents(fn () => $blog->save());
+            $publisher->edited($blog, ArticlePublisher::ACTOR_AGENT, $request->user()->id);
+        }
         if (array_key_exists('publish', $data)) {
             if ($data['publish'] && $blog->status !== 'published') {
                 $publisher->publish($blog, ArticlePublisher::ACTOR_AGENT, $request->user()->id);
@@ -424,6 +470,46 @@ class AgentController extends Controller
         }
 
         return response()->json($this->article($blog->fresh()));
+    }
+
+    /** "body" and "summary" as other names for content and excerpt (the named fields win when both are sent). */
+    private function aliasArticleFields(Request $request): void
+    {
+        foreach (['body' => 'content', 'summary' => 'excerpt'] as $alias => $field) {
+            if ($request->exists($alias) && !$request->exists($field)) {
+                $request->merge([$field => $request->input($alias)]);
+            }
+        }
+    }
+
+    /**
+     * Checks featured_image, the pictures in the content and category. Returns the values to store
+     * (featured_image as stored in blogs.featured_image, category in its existing spelling) or a 422.
+     */
+    private function articleImagesAndCategory(array $data): array|JsonResponse
+    {
+        $errors = [];
+        $out = [];
+        if (filled($data['featured_image'] ?? null)) {
+            $value = AgentImages::featuredValue((string) $data['featured_image'], $why);
+            $value === null ? $errors['featured_image'] = [$why] : $out['featured_image'] = $value;
+        }
+        if (isset($data['content']) && ($foreign = AgentImages::foreignImages((string) $data['content']))) {
+            $errors['content'] = ['Pictures in the article must be on our own site (upload with POST /api/agent/images): '
+                .implode(', ', array_map(fn ($u) => mb_substr((string) $u, 0, 120), array_slice($foreign, 0, 5)))];
+        }
+        if (filled($data['category'] ?? null)) {
+            $category = AgentImages::category((string) $data['category']);
+            $known = AgentImages::categories();
+            $category === null
+                ? $errors['category'] = ['Unknown category. Use one of: '.($known ? implode(', ', $known) : '(no categories exist yet)').'.']
+                : $out['category'] = $category;
+        }
+        if ($errors) {
+            return response()->json(['message' => collect($errors)->flatten()->first(), 'errors' => $errors], 422);
+        }
+
+        return $out;
     }
 
     /** POST /api/agent/articles/{id}/publish: one of the agent's own articles goes live, as the editor's Publish button does. */
@@ -463,7 +549,7 @@ class AgentController extends Controller
         if (!$blog) {
             return response()->json(['message' => 'Unknown article.'], 404);
         }
-        if (data_get($blog->metadata, 'source') !== 'agent') {
+        if (data_get($blog->metadata, 'source') !== 'agent' || (int) data_get($blog->metadata, 'created_by') !== (int) request()->user()->id) {
             return response()->json(['message' => 'The agent can only change articles it created.'], 403);
         }
 
@@ -616,6 +702,35 @@ class AgentController extends Controller
         }
 
         return response()->json($media->store($file, $request->user(), $data['render_id'] ?? null), 201);
+    }
+
+    /**
+     * POST /api/agent/images (multipart: file = a JPEG, PNG or WebP up to 10 MB): a picture for articles,
+     * the type read from the file's bytes. Kept for good at /media/blog/agent-{random}.{ext} (never cleaned up
+     * like the MP4 uploads). Returns 201 with the public https URL, width and height.
+     */
+    public function imageStore(Request $request, AgentImages $images): JsonResponse
+    {
+        $file = $request->file('file');
+        if ($file && !$file->isValid()) {
+            return response()->json(['message' => 'The upload did not arrive: '.$file->getErrorMessage()
+                .' The server accepts up to '.ini_get('upload_max_filesize').' per file ('.ini_get('post_max_size').' per request).',
+                'errors' => ['file' => [$file->getErrorMessage()]]], $file->getError() === UPLOAD_ERR_INI_SIZE || $file->getError() === UPLOAD_ERR_FORM_SIZE ? 413 : 422);
+        }
+        $request->validate(['file' => ['required', 'file', 'max:'.AgentImages::MAX_KB]],
+            ['file.max' => 'The picture may be at most 10 MB.']);
+        $type = AgentImages::detect($file->getRealPath());
+        if (!$type) {
+            return response()->json(['message' => 'Only JPEG, PNG or WebP pictures are accepted.',
+                'errors' => ['file' => ['The file is not a JPEG, PNG or WebP picture.']]], 422);
+        }
+        [$width, $height] = getimagesize($file->getRealPath());
+        if ($width * $height > AgentImages::MAX_PIXELS) {
+            return response()->json(['message' => 'The picture is too large (at most 40 megapixels).',
+                'errors' => ['file' => ["{$width}x{$height} is over 40 megapixels."]]], 422);
+        }
+
+        return response()->json($images->store($file, $type, $request->user()), 201);
     }
 
     // ------------------------------------------------------------------ breaking news
@@ -794,7 +909,8 @@ class AgentController extends Controller
     {
         return [
             'id' => $b->id, 'title' => $b->title, 'slug' => $b->slug, 'status' => $b->status, 'excerpt' => $b->excerpt,
-            'content' => $b->content, 'author' => $b->author_name,
+            'content' => $b->content, 'author' => $b->author_name, 'category' => data_get($b->metadata, 'category'),
+            'featured_image' => $b->imageUrl() ? SocialQueue::https($b->imageUrl()) : null,
             'published_at' => $b->published_at?->utc()->toIso8601ZuluString(), 'updated_at' => $b->updated_at?->utc()->toIso8601ZuluString(),
             'url' => $b->status === 'published' ? SocialQueue::https(route('blogs.show', $b)) : null,
             'source' => data_get($b->metadata, 'source'), 'published_by' => $b->status === 'published' ? data_get($b->metadata, 'published_by') : null,

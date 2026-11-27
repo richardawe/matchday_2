@@ -42,6 +42,19 @@ class ArticlePublisher
         return $blog;
     }
 
+    /** After an edit: a live article's front-page fragments are cleared; every edit gets an "edit" row in the log. */
+    public function edited(Blog $blog, string $actor, ?int $userId = null): Blog
+    {
+        if ($blog->status === 'published') {
+            FrontPage::forgetArticles();
+        }
+        if (Schema::hasTable('article_publish_logs')) {
+            ArticlePublishLog::create(['blog_id' => $blog->id, 'action' => 'edit', 'actor' => $actor, 'user_id' => $userId, 'created_at' => now()]);
+        }
+
+        return $blog;
+    }
+
     /** The article's slug, or one made from its title, never shared with another article. */
     private function slug(Blog $blog): string
     {

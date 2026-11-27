@@ -60,7 +60,7 @@ curl -s https://matchday.africa/api/agent/matches?status=ft -H "Authorization: B
 
 * **Limits:** 120 requests a minute per token (`AGENT_API_PER_MINUTE`); writes (`POST`) 20 a minute
   (`AGENT_API_WRITES_PER_MINUTE`). Over the limit: `429` with `Retry-After`.
-* **Errors:** `401` bad, missing or revoked token; `404` unknown id; `422` invalid input (with `errors`);
+* **Errors:** `401` bad, missing or revoked token; `403` an article the agent did not create; `404` unknown id; `422` invalid input (with `errors`);
   `503` the feature is switched off or not migrated (the message says which).
 * **Times:** ISO 8601 UTC (`…Z`). `from`/`to` are UTC dates (`YYYY-MM-DD`).
 * **Links** carry no UTM tags except captions in the social queue (`utm_campaign=story`, etc.).
@@ -152,19 +152,61 @@ once they are six hours old (`409`: start a fresh one instead). `503` while radi
 
 `status=draft|published|archived`, `limit`. Drafts included. `url` is set for published articles only.
 
-### POST /articles and PATCH /articles/{id} (publish the agent's own articles)
+### POST /articles and PATCH /articles/{id} (write, picture and edit the agent's own articles)
 
 ```bash
 curl -s -X POST https://matchday.africa/api/agent/articles -H "Authorization: Bearer $MD_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"title":"Iwobi rescues Fulham","content":"<p>…</p>","excerpt":"…","match_id":123,"sources":["https://…"],"publish":true}'
+  -d '{"title":"Iwobi rescues Fulham","content":"<p>…</p><img src=\"https://matchday.africa/media/blog/agent-1f3c….webp\" alt=\"Iwobi\">",
+       "excerpt":"…","featured_image":"https://matchday.africa/media/blog/agent-9a2e….jpg","category":"Football News",
+       "match_id":123,"sources":["https://…"],"publish":true}'
 curl -s -X PATCH https://matchday.africa/api/agent/articles/42 -H "Authorization: Bearer $MD_TOKEN" \
-  -H "Content-Type: application/json" -d '{"title":"…","publish":false}'
+  -H "Content-Type: application/json" \
+  -d '{"title":"…","content":"…","excerpt":"…","featured_image":"https://matchday.africa/media/blog/agent-….png","category":"Transfers"}'
 ```
 
-A draft unless `"publish": true` (then live at once, `url` set). `PATCH` edits `title`, `content`, `excerpt` and
-publishes or unpublishes (`publish`) articles **the agent created**; a person's article answers `403`. Returns `201` /
-`200` with the article. (In the admin, `/admin/blogs` still saves the agent's work as drafts.)
+A draft unless `"publish": true` (then live at once, `url` set). Returns `201` / `200` with the article, which now
+also carries `category` and `featured_image` (its public URL, or null).
+
+| Field | Rules |
+|---|---|
+| `title` | Required on `POST`, at most 255 characters |
+| `content` (or `body`) | Required on `POST`. HTML or Markdown, as articles already are. Pictures in it (`<img src>`, `srcset`, Markdown `![alt](url)`) must be on our own site: a URL from `POST /images`, or another `.jpg`/`.jpeg`/`.png`/`.webp` path on matchday.africa. Anything else: `422` naming the URLs |
+| `excerpt` (or `summary`) | Optional, at most 500 characters |
+| `featured_image` | Optional: a URL from `POST /images` (it must exist), or another picture on matchday.africa (`https://matchday.africa/matches/12/card.png`, or the path `/matches/12/card.png`). Other sites: `422`. `null` on `PATCH` removes it |
+| `category` | Optional: one of the categories articles already use (any letter case; stored in the existing spelling). Unknown: `422` listing the valid ones. `null` on `PATCH` removes it |
+| `match_id`, `sources` | `POST` only, as before |
+| `publish` | Optional boolean, see below |
+
+`PATCH` works on articles **this agent account created** only, drafts and published ones alike; an article a person
+or another agent account wrote answers `403`. It changes only the fields sent from the list above; anything else
+(author, status or dates, slug) is ignored. A published article keeps its slug (its address) and publish date when
+its title changes; a draft's slug follows its new title. Every edit that changes something updates `updated_at` and
+writes an `edit` row to `article_publish_logs` (shown on `/admin/settings`); the request itself is in the audit log.
+(In the admin, `/admin/blogs` still saves the agent's work as drafts.)
+
+### POST /images (upload a picture for articles)
+
+```bash
+curl -s -X POST https://matchday.africa/api/agent/images -H "Authorization: Bearer $MD_TOKEN" \
+  -F "file=@iwobi.jpg;type=image/jpeg"
+# → 201 {"id":"agent-9a2e…","url":"https://matchday.africa/media/blog/agent-9a2e….jpg","content_type":"image/jpeg",
+#        "bytes":184233,"width":1600,"height":900,"uploaded_by":7,"created_at":"2026-11-27T12:30:00Z"}
+```
+
+| Field | Rules |
+|---|---|
+| `file` | Required, multipart. A JPEG, PNG or WebP picture, at most 10 MB and 40 megapixels |
+
+* **Checks:** the type is read from the file's bytes (magic bytes, the image header and fileinfo must agree), not from
+  the name or the `Content-Type` header. A script or page renamed `.jpg`, a picture with markup or script inside it,
+  GIF and SVG answer `422`.
+* **Storage:** kept for good with the editor's article pictures (`storage/app/public/blog-images/`), served at
+  `/media/blog/agent-{random}.{jpg|png|webp}`. The name is random; the uploaded file name is never used. Not touched by
+  the 7-day MP4 clean-up. Anyone with the link can open it, so upload only pictures we may publish (our own renders,
+  licensed Commons files with the credit in the article).
+* **Errors:** `422` wrong type, over 10 MB or 40 megapixels; `413` when the server's PHP upload limit is lower than the file.
+* Counts as a write (20 a minute per token) and is in the audit log.
 
 ### POST /articles/{id}/publish and POST /articles/{id}/unpublish
 
