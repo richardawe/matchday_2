@@ -52,6 +52,8 @@ Route::get('/unsubscribe/{token}', [App\Http\Controllers\EmailSubscriptionContro
 
 // /start: the one landing page for social bios (see StartController); old bio links redirect with their UTM tags.
 Route::get('/start', [App\Http\Controllers\StartController::class, 'show'])->name('start');
+Route::get('/warriors', [App\Http\Controllers\WarriorsController::class, 'show'])->name('warriors');
+Route::post('/warriors', [App\Http\Controllers\WarriorsController::class, 'store'])->middleware('throttle:6,1')->name('warriors.signup');
 Route::get('/tiktok', [App\Http\Controllers\StartController::class, 'alias']);
 Route::get('/watch', [App\Http\Controllers\StartController::class, 'alias']);
 

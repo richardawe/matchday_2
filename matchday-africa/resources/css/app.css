@@ -1101,3 +1101,25 @@
 .md-news-list .md-news-fallback{--fp-black:#0A0A0A;--fp-yellow:#FFD23F}
 .md-news-list .md-news-fallback.md-news-fallback{display:flex;align-items:flex-end;gap:.5rem;width:100%;aspect-ratio:16/9;padding:1rem;background:var(--fp-black);color:var(--fp-yellow);font:700 .9rem/1.1 Inter,system-ui,sans-serif;border-bottom:6px solid var(--fp-yellow);box-sizing:border-box}
 .md-news-list .md-news-fallback.md-news-fallback::before{content:"MD";display:inline-grid;place-items:center;width:2.2rem;height:2.2rem;background:var(--fp-yellow);color:var(--fp-black);font:400 1.1rem/1 Anton,Impact,sans-serif}
+/* /warriors: African Warriors coming-soon page (cartoon overrides come from scripts/build-cartoon-css.py). */
+.md-warriors{padding:2rem 0 2.4rem;background:linear-gradient(160deg,#080a08 0%,#10150f 70%,#171208 100%);border-bottom:1px solid var(--md-line);color:var(--md-paper)}
+.md-warriors .md-warriors-hero{display:grid;gap:.8rem;max-width:44rem}
+.md-warriors .md-warriors-kicker{color:var(--md-gold);font-size:.8rem;font-weight:800;letter-spacing:.06em}
+.md-warriors .md-warriors-hero h1{font:700 clamp(2.1rem,9vw,3.6rem)/.98 Georgia,serif;letter-spacing:-.03em;color:var(--md-paper);overflow-wrap:anywhere}
+.md-warriors .md-warriors-intro{color:#c6c0b5;font-size:1rem;line-height:1.6}
+.md-warriors .md-warriors-strip{margin:1.6rem 0 1.4rem;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;-webkit-overflow-scrolling:touch;scrollbar-width:thin;outline-offset:-2px}
+.md-warriors .md-warriors-strip ul{display:flex;gap:1rem;width:max-content;margin:0 auto;padding:0 16px .6rem;list-style:none}
+.md-warriors .md-warriors-item{flex:0 0 auto;width:min(72vw,17rem);scroll-snap-align:start}
+.md-warriors .md-warriors-item figure{margin:0;display:grid;gap:.55rem}
+.md-warriors .md-warriors-item img{display:block;width:100%;height:auto;aspect-ratio:719/1005;object-fit:cover;border-radius:14px;background:#141612;box-shadow:0 10px 28px rgba(0,0,0,.45)}
+.md-warriors .md-warriors-item figcaption{display:flex;flex-wrap:wrap;gap:.35rem;align-items:baseline;font-size:.95rem;color:var(--md-paper)}
+.md-warriors .md-warriors-item figcaption span{color:var(--md-muted);font-size:.85rem}
+.md-warriors .md-warriors-signup{display:grid;gap:.7rem;max-width:32rem;padding-top:1rem;padding-bottom:1rem;border-top:2px solid var(--md-gold)}
+.md-warriors .md-warriors-signup h2{font:700 1.4rem/1.15 Georgia,serif;color:var(--md-paper)}
+.md-warriors .md-warriors-form{display:grid;gap:.6rem}
+.md-warriors .md-warriors-form input[type=email]{width:100%;min-height:3rem;padding:.7rem .8rem;background:#080907;border:1px solid #554735;color:var(--md-paper);border-radius:0}
+.md-warriors .md-warriors-form .md-primary{width:100%;min-height:3.2rem;font-size:1rem;text-transform:none;border:0;cursor:pointer}
+.md-warriors .md-warriors-error{color:#f19a8f;font-size:.85rem}
+.md-warriors .md-warriors-done{color:#80c993;font-weight:700}
+.md-warriors .md-warriors-consent{color:var(--md-muted);font-size:.85rem}
+@media(min-width:720px){.md-warriors{padding:3.5rem 0 3rem}.md-warriors .md-warriors-form{grid-template-columns:minmax(0,1fr) auto}.md-warriors .md-warriors-form .md-primary{width:auto;padding-inline:1.6rem}.md-warriors .md-warriors-form .md-warriors-error{grid-column:1/-1}}
