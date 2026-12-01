@@ -349,3 +349,11 @@ body.md-cartoon footer{background:var(--c-surface)!important}
 .md-cartoon .md-start-fixtures a{background:var(--c-surface)}
 .md-cartoon .md-start-radio{background:var(--c-surface)}
 .md-cartoon .md-reels-copy .md-video-notes{color:var(--c-ink)}
+.md-cartoon .md-warriors{background:var(--c-surface)}
+.md-cartoon .md-warriors .md-warriors-hero h1{font-family:var(--c-display);font-weight:400}
+.md-cartoon .md-warriors .md-warriors-intro{color:var(--c-ink)}
+.md-cartoon .md-warriors .md-warriors-item img{background:var(--c-surface)}
+.md-cartoon .md-warriors .md-warriors-signup h2{font-family:var(--c-display);font-weight:400}
+.md-cartoon .md-warriors .md-warriors-form input[type=email]{background:var(--c-surface);border-color:var(--c-ink)}
+.md-cartoon .md-warriors .md-warriors-error{color:var(--c-ink)}
+.md-cartoon .md-warriors .md-warriors-done{color:var(--c-ink)}

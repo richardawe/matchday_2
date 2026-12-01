@@ -30,6 +30,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/youtube/test', [\App\Http\Controllers\Admin\YouTubeController::class, 'test'])->name('youtube.test');
     Route::get('/social-media', [\App\Http\Controllers\Admin\SocialMediaController::class, 'index'])->name('social-media.index');
     Route::post('/social-media', [\App\Http\Controllers\Admin\SocialMediaController::class, 'store'])->name('social-media.store');
+    Route::get('/warriors', [\App\Http\Controllers\Admin\WarriorSignupController::class, 'index'])->name('warriors.index');
+    Route::get('/warriors/export.csv', [\App\Http\Controllers\Admin\WarriorSignupController::class, 'export'])->name('warriors.export');
     Route::get('/slideshows', [\App\Http\Controllers\Admin\SlideshowController::class, 'index'])->name('slideshows.index');
     Route::post('/slideshows/music', [\App\Http\Controllers\Admin\SlideshowController::class, 'music'])->name('slideshows.music');
     Route::post('/slideshows/photo', [\App\Http\Controllers\Admin\SlideshowController::class, 'photo'])->name('slideshows.photo');
