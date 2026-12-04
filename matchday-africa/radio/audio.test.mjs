@@ -33,7 +33,10 @@ test('the ident and mono audio encode to a small, decodable MP3', async () => {
         async function* speech() { yield Float32Array.from({ length: 24000 * 8 }, (_, i) => Math.sin(2 * Math.PI * 220 * i / 24000) * 0.1); }
         const result = await encode(out, speech());
         assert.ok(result.seconds > 9 && result.seconds < 10);
-        assert.ok(result.bytes > 20000 && result.bytes < 40000);
+        // 64 kbps by default (8 KB a second); the old 24 kbps setting gave a third of that.
+        assert.ok(result.bytes > 60000 && result.bytes < 90000, String(result.bytes));
+        const small = await encode(join(dir, 'small.mp3'), speech(), 24000, '24k');
+        assert.ok(small.bytes > 20000 && small.bytes < 40000, String(small.bytes));
         const bytes = await readFile(out);
         assert.equal(bytes.subarray(0, 3).toString(), 'ID3');
     } finally { await rm(dir, { recursive: true, force: true }); }

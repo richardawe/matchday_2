@@ -3,6 +3,8 @@ import { encode, encoder, timedSpeech } from './audio.mjs';
 
 const args = process.argv.slice(2);
 const value = key => args[args.indexOf(key) + 1];
+// MP3 bitrate from config('radio.bitrate') (RadioAudio passes it as RADIO_BITRATE, e.g. "64k").
+const bitrate = /^\d{2,3}k$/.test(process.env.RADIO_BITRATE || '') ? process.env.RADIO_BITRATE : '64k';
 async function main() {
     const [major, minor] = process.versions.node.split('.').map(Number);
     if (major < 22 || (major === 22 && minor < 13)) throw new Error('Radio needs Node 22.13 or later');
@@ -34,7 +36,7 @@ async function main() {
         pieces.reduce((at, p) => (voice.set(p, at), at + p.length), 0);
         if (voice.length / 24000 > 305) throw new Error('Bulletin exceeds five minutes; shorten the script');
         const out = value('--out');
-        const seconds = await bulletin(out, voice, cues.map(cue => cue.start));
+        const seconds = await bulletin(out, voice, cues.map(cue => cue.start), { bitrate });
         const { stat } = await import('node:fs/promises');
         console.log(JSON.stringify({ seconds, bytes: (await stat(out)).size, cues }));
         return;
@@ -46,7 +48,7 @@ async function main() {
         dtype: 'q8', device: 'cpu', session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 },
     });
     const speech = timedSpeech(paragraphs, part => tts.generate(part, { voice: props.voice || 'bm_george', speed: 1 }), cues);
-    const result = await encode(value('--out'), speech);
+    const result = await encode(value('--out'), speech, 24000, bitrate);
     console.log(JSON.stringify({ ...result, cues }));
 }
 

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const RATE = 24000;
 export const BPM = 96;
-const PITCH = 0.94;
+const PITCH = 0.97; // about half a semitone lower
 
 export function parseBlend(text) {
     const parts = String(text || '').split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
@@ -36,16 +36,27 @@ export async function blendVoices(blend, read = (name) => readFile(path.join(HER
     return mixed;
 }
 
-/** Kokoro with a 'griot' voice: British English phonemes and the blended style. Returns (text) => {audio, sampling_rate}. */
+/**
+ * Kokoro with the Griot's voice: British English phonemes, our own pronunciations of names (lexicon.mjs,
+ * pronunciations.json) and the blended style. Returns (text) => {audio, sampling_rate}.
+ */
 export async function griotSpeaker() {
     const { env, Tensor, RawAudio } = await import('@huggingface/transformers');
     const { KokoroTTS } = await import('kokoro-js');
+    const { loadLexicon, kokoroPhonemizer, toPhonemes } = await import('./lexicon.mjs');
     if (process.env.RADIO_TTS_CACHE) env.cacheDir = process.env.RADIO_TTS_CACHE;
     const tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
         dtype: 'q8', device: 'cpu', session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 },
     });
-    const style = await blendVoices(parseBlend(process.env.GRIOT_VOICE_BLEND || 'bm_george:0.6,am_onyx:0.4'));
-    tts._validate_voice = (voice) => (voice === 'griot' ? 'b' : KokoroTTS.prototype._validate_voice.call(tts, voice));
+    const style = await blendVoices(parseBlend(process.env.GRIOT_VOICE_BLEND || 'bm_george:0.8,am_onyx:0.2'));
+    const lexicon = await loadLexicon();
+    // The tokenizer drops symbols it does not know without a word; say so rather than mumble a name.
+    const vocab = tts.tokenizer.model?.tokens_to_ids;
+    for (const [word, phonemes] of Object.entries(lexicon)) {
+        if (vocab?.has && [...phonemes].some((symbol) => !vocab.has(symbol))) console.error(`Griot voice: "${word}" uses a symbol Kokoro does not know`);
+    }
+    // Plain text is phonemised by kokoro-js itself, as its generate() would (British English, lang 'b').
+    const phonemize = kokoroPhonemizer(KokoroTTS, 'bm_george');
     tts.generate_from_ids = async (ids, { speed = 1 } = {}) => {
         const offset = 256 * Math.min(Math.max(ids.dims.at(-1) - 2, 0), 509);
         const { waveform } = await tts.model({
@@ -55,11 +66,16 @@ export async function griotSpeaker() {
         });
         return new RawAudio(waveform.data, RATE);
     };
-    const speed = Number(process.env.GRIOT_VOICE_SPEED || 0.92);
-    // Spoken 6% faster, then lowered a semitone (which slows it back down): the Griot's pitch at the set pace.
+    const speed = Number(process.env.GRIOT_VOICE_SPEED || 1.2);
+    // GRIOT_VOICE_SPEED is the pace against Kokoro's natural speech (1 = as Kokoro says it). Lowering the pitch
+    // slows the voice back down by PITCH, so the speech is made PITCH faster first. Kokoro's own speed input is
+    // not a true tempo (it rounds each sound's length to whole frames, so 1.2 gains far less than 20% and
+    // above ~1.3 it mumbles): it is used only to slow down, and any speed-up beyond natural is done by speedUp().
     return async (text) => {
-        const audio = await tts.generate(text.replace(/(\d)\s*[–-]\s*(\d)/g, '$1 $2'), { voice: 'griot', speed: speed / PITCH });
-        return { audio: lowerPitch(audio.audio, PITCH), sampling_rate: RATE };
+        const { input_ids } = tts.tokenizer(await toPhonemes(text, lexicon, phonemize), { truncation: true });
+        const wanted = speed / PITCH;
+        const audio = await tts.generate_from_ids(input_ids, { speed: Math.min(wanted, 1) });
+        return { audio: lowerPitch(speedUp(audio.audio, Math.max(wanted, 1)), PITCH), sampling_rate: RATE };
     };
 }
 
@@ -255,10 +271,10 @@ export function griotVoiceFx(voice, rate = RATE) {
     let v = biquad(voice, 'highpass', 70, { rate });
     v = biquad(v, 'peak', 140, { q: 1, gain: 3, rate });
     v = biquad(v, 'peak', 3200, { q: 1.2, gain: 2, rate });
-    // Small room: two early reflections (as FFmpeg's aecho 0.85:0.55:38|74:0.16|0.09).
+    // Small room: two faint early reflections (as FFmpeg's aecho 0.85:0.55:38|74:0.08|0.045), half what they were, for clarity.
     const d1 = Math.round(0.038 * rate), d2 = Math.round(0.074 * rate);
     const room = new Float32Array(v.length);
-    for (let i = 0; i < v.length; i++) room[i] = 0.85 * v[i] + 0.16 * (v[i - d1] ?? 0) + 0.09 * (v[i - d2] ?? 0);
+    for (let i = 0; i < v.length; i++) room[i] = 0.85 * v[i] + 0.08 * (v[i - d1] ?? 0) + 0.045 * (v[i - d2] ?? 0);
     // Compressor: above the threshold, level rises at a third of the rate.
     const env = envelope(room, 0.005, 0.12, rate), threshold = 0.1, ratio = 3;
     for (let i = 0; i < room.length; i++) {
@@ -279,10 +295,10 @@ export function duck(bed, voice, rate = RATE) {
 }
 
 /**
- * Lower a voice by `factor` in pitch (0.94 is about a semitone), making it 1/factor longer. Ask Kokoro for
- * speech `factor` times faster first and the pace comes back to normal (as asetrate + atempo would).
+ * Lower a voice by `factor` in pitch (0.97 is about half a semitone, 0.94 a semitone), making it 1/factor longer.
+ * Ask Kokoro for speech 1/factor times faster first and the pace comes back to normal (as asetrate + atempo would).
  */
-export function lowerPitch(samples, factor = 0.94) {
+export function lowerPitch(samples, factor = PITCH) {
     const out = new Float32Array(Math.floor(samples.length / factor));
     for (let i = 0; i < out.length; i++) {
         const pos = i * factor, j = Math.floor(pos), t = pos - j;
@@ -291,12 +307,45 @@ export function lowerPitch(samples, factor = 0.94) {
     return out;
 }
 
+/**
+ * Speak `rate` times faster (1.2 = 20% faster) without changing the pitch: WSOLA, overlapping short Hann-windowed
+ * frames taken `rate` times further apart than they are laid down, each nudged to line up with the wave before it.
+ */
+export function speedUp(samples, rate, { frame = 960, search = 240 } = {}) {
+    if (!(rate > 1.001) || samples.length < frame * 2) return samples;
+    const hop = frame / 2; // output spacing; input spacing is hop × rate
+    const window = Float32Array.from({ length: frame }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / frame));
+    const length = Math.floor(samples.length / rate);
+    const out = new Float32Array(length + frame);
+    let previous = 0; // where the previous frame was taken from
+    for (let n = 0; n * hop < length; n++) {
+        const nominal = Math.round(n * hop * rate);
+        let start = nominal;
+        if (n > 0) {
+            // The wave that would have followed the previous frame, and the nearby start that matches it best.
+            const target = previous + hop;
+            let best = -Infinity;
+            for (let d = -search; d <= search; d += 2) {
+                const at = nominal + d;
+                if (at < 0 || at + frame > samples.length || target + frame > samples.length) continue;
+                let sum = 0;
+                for (let i = 0; i < frame; i += 3) sum += samples[at + i] * samples[target + i];
+                if (sum > best) { best = sum; start = at; }
+            }
+        }
+        previous = start;
+        const base = n * hop;
+        for (let i = 0; i < frame; i++) out[base + i] += (samples[start + i] ?? 0) * window[i];
+    }
+    return out.subarray(0, length);
+}
+
 async function f32(file, samples) {
     await writeFile(file, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength));
 }
 
 /** Mix voice (already pitched), groove bed and effects into an MP3 and check it decodes. */
-export async function mixToMp3(out, voice, bed, fx, bitrate = '40k') {
+export async function mixToMp3(out, voice, bed, fx, bitrate = '64k') {
     const v = griotVoiceFx(voice);
     const b = duck(bed, v);
     const length = Math.max(v.length, b.length, fx.length);
@@ -314,7 +363,7 @@ export async function mixToMp3(out, voice, bed, fx, bitrate = '40k') {
 }
 
 /** A timeline clip: opening call, the voice over the groove, effects for the kind of moment, a short tail. */
-export async function clip(out, kind, voice, { bitrate = '40k' } = {}) {
+export async function clip(out, kind, voice, { bitrate = '64k' } = {}) {
     const lead = openingCall(new Float32Array(1), kind) + 0.05; // measure the call's length
     const seconds = lead + voice.length / RATE + 1.4;
     const length = Math.ceil(seconds * RATE);
@@ -331,7 +380,7 @@ export async function clip(out, kind, voice, { bitrate = '40k' } = {}) {
  * A radio bulletin: the voice track (with its measured cue starts) over the groove, a talking-drum
  * accent as each story starts, a whistle and drum call for the opening, and a drum roll to close.
  */
-export async function bulletin(out, voice, cueStarts, { bitrate = '32k', intro = 1.2 } = {}) {
+export async function bulletin(out, voice, cueStarts, { bitrate = '64k', intro = 1.2 } = {}) {
     const seconds = voice.length / RATE + 2.5;
     const length = Math.ceil(seconds * RATE);
     const voiceTrack = new Float32Array(length);

@@ -45,8 +45,10 @@ return [
         'node' => env('GRIOT_NODE', env('RADIO_NODE', 'node')),
         'ffmpeg' => env('GRIOT_FFMPEG', env('RADIO_FFMPEG', 'ffmpeg')),
         // Kokoro voices blended into the Griot: "voice:weight,…".
-        'blend' => env('GRIOT_VOICE_BLEND', 'bm_george:0.6,am_onyx:0.4'),
-        'speed' => (float) env('GRIOT_VOICE_SPEED', 0.92),
+        'blend' => env('GRIOT_VOICE_BLEND', 'bm_george:0.8,am_onyx:0.2'),
+        'speed' => (float) env('GRIOT_VOICE_SPEED', 1.2),
+        // Part of every clip's file name: raise it when the sound changes so new clips never reuse old files.
+        'version' => (string) env('GRIOT_VOICE_VERSION', '2'),
         'language' => env('GRIOT_VOICE_LANGUAGE', 'en'),
         'per_run' => 6,
     ],

@@ -78,9 +78,15 @@ MP3-capable FFmpeg bundled with the existing server reel renderer.
 ## Audio and publishing
 
 Kokoro runs on CPU with q8 weights and short chunks. The renderer synthesises an
-original 1.2-second ident, adds pauses, normalises loudness and encodes **24 kbps mono
-MP3**, then decodes the finished file to check it. Three to five minutes uses roughly
-0.54–0.90 MB. A duration above five minutes is rejected rather than silently truncated.
+original 1.2-second ident, adds pauses, normalises loudness and encodes **64 kbps mono
+MP3** (`config('radio.bitrate')`, passed to `render.mjs` as `RADIO_BITRATE`; 24 kbps before
+4 Dec 2026), then decodes the finished file to check it. Three to five minutes uses roughly
+1.4–2.4 MB. A duration above five minutes is rejected rather than silently truncated.
+
+Pronunciation: the Griot voice speaks names from `radio/pronunciations.json` (word → Kokoro IPA,
+British English, stress marks, only symbols in Kokoro's vocabulary; `radio/lexicon.mjs` wraps them and
+phonemises the rest exactly as kokoro-js does). It also reads "v"/"vs" as "versus", "2-1" as "2 1" and
+"45+2'" as "45 plus 2". Add a name by adding a sorted entry and running `npm test` in `radio/`.
 
 Each render has a unique filename under **private** `storage/app/radio/{id}/`.
 Do not expose this directory with a public symlink. The admin audio route requires

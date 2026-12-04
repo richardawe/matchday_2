@@ -32,7 +32,7 @@ export function ident(rate = 24000) {
     return samples;
 }
 
-export async function encode(out, pieces, rate = 24000) {
+export async function encode(out, pieces, rate = 24000, bitrate = '64k') {
     const raw = out + '.pcm';
     const file = await open(raw, 'wx');
     let length = 0;
@@ -51,7 +51,7 @@ export async function encode(out, pieces, rate = 24000) {
         }
         await file.close();
         encoder(['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'f32le', '-ar', String(rate), '-ac', '1', '-i', raw,
-            '-af', 'loudnorm=I=-16:TP=-1.5:LRA=7', '-ar', '24000', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '24k', out]);
+            '-af', 'loudnorm=I=-16:TP=-1.5:LRA=7', '-ar', '24000', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', bitrate, out]);
         // Decode the finished file before allowing publication.
         encoder(['-hide_banner', '-loglevel', 'error', '-nostdin', '-i', out, '-f', 'null', '-']);
         return { seconds: length / rate, bytes: (await stat(out)).size };
