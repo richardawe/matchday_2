@@ -66,12 +66,16 @@ export async function griotSpeaker() {
         });
         return new RawAudio(waveform.data, RATE);
     };
-    const speed = Number(process.env.GRIOT_VOICE_SPEED || 1.08);
-    // Spoken 3% faster, then lowered about half a semitone (which slows it back down): the Griot's pitch at the set pace.
+    const speed = Number(process.env.GRIOT_VOICE_SPEED || 1.2);
+    // GRIOT_VOICE_SPEED is the pace against Kokoro's natural speech (1 = as Kokoro says it). Lowering the pitch
+    // slows the voice back down by PITCH, so the speech is made PITCH faster first. Kokoro's own speed input is
+    // not a true tempo (it rounds each sound's length to whole frames, so 1.2 gains far less than 20% and
+    // above ~1.3 it mumbles): it is used only to slow down, and any speed-up beyond natural is done by speedUp().
     return async (text) => {
         const { input_ids } = tts.tokenizer(await toPhonemes(text, lexicon, phonemize), { truncation: true });
-        const audio = await tts.generate_from_ids(input_ids, { speed: speed / PITCH });
-        return { audio: lowerPitch(audio.audio, PITCH), sampling_rate: RATE };
+        const wanted = speed / PITCH;
+        const audio = await tts.generate_from_ids(input_ids, { speed: Math.min(wanted, 1) });
+        return { audio: lowerPitch(speedUp(audio.audio, Math.max(wanted, 1)), PITCH), sampling_rate: RATE };
     };
 }
 
@@ -301,6 +305,39 @@ export function lowerPitch(samples, factor = PITCH) {
         out[i] = (samples[j] ?? 0) * (1 - t) + (samples[j + 1] ?? 0) * t;
     }
     return out;
+}
+
+/**
+ * Speak `rate` times faster (1.2 = 20% faster) without changing the pitch: WSOLA, overlapping short Hann-windowed
+ * frames taken `rate` times further apart than they are laid down, each nudged to line up with the wave before it.
+ */
+export function speedUp(samples, rate, { frame = 960, search = 240 } = {}) {
+    if (!(rate > 1.001) || samples.length < frame * 2) return samples;
+    const hop = frame / 2; // output spacing; input spacing is hop × rate
+    const window = Float32Array.from({ length: frame }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / frame));
+    const length = Math.floor(samples.length / rate);
+    const out = new Float32Array(length + frame);
+    let previous = 0; // where the previous frame was taken from
+    for (let n = 0; n * hop < length; n++) {
+        const nominal = Math.round(n * hop * rate);
+        let start = nominal;
+        if (n > 0) {
+            // The wave that would have followed the previous frame, and the nearby start that matches it best.
+            const target = previous + hop;
+            let best = -Infinity;
+            for (let d = -search; d <= search; d += 2) {
+                const at = nominal + d;
+                if (at < 0 || at + frame > samples.length || target + frame > samples.length) continue;
+                let sum = 0;
+                for (let i = 0; i < frame; i += 3) sum += samples[at + i] * samples[target + i];
+                if (sum > best) { best = sum; start = at; }
+            }
+        }
+        previous = start;
+        const base = n * hop;
+        for (let i = 0; i < frame; i++) out[base + i] += (samples[start + i] ?? 0) * window[i];
+    }
+    return out.subarray(0, length);
 }
 
 async function f32(file, samples) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseBlend, blendVoices, groove, openingCall, underneath, clip, bulletin, lowerPitch, duck, griotVoiceFx, RATE } from './griot-sound.mjs';
+import { parseBlend, blendVoices, groove, openingCall, underneath, clip, bulletin, lowerPitch, speedUp, duck, griotVoiceFx, RATE } from './griot-sound.mjs';
 import { readFileSync } from 'node:fs';
 
 const peak = (track) => track.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
@@ -65,7 +65,7 @@ test('the voice is lowered about half a semitone and coloured without blowing up
     const source = readFileSync(new URL('./griot-sound.mjs', import.meta.url), 'utf8');
     assert.match(source, /const PITCH = 0\.97;/);
     assert.match(source, /0\.08 \* \(v\[i - d1\] \?\? 0\) \+ 0\.045 \* \(v\[i - d2\] \?\? 0\)/);
-    assert.match(source, /GRIOT_VOICE_SPEED \|\| 1\.08/);
+    assert.match(source, /GRIOT_VOICE_SPEED \|\| 1\.2/);
     assert.match(source, /GRIOT_VOICE_BLEND \|\| 'bm_george:0\.8,am_onyx:0\.2'/);
     const fx = griotVoiceFx(tone);
     assert.ok(fx.every(Number.isFinite) && Math.max(...fx.map(Math.abs)) < 1);
@@ -93,4 +93,17 @@ test('a clip and a bulletin encode to decodable MP3s with the music around the v
         assert.equal((await readFile(join(dir, 'b.mp3'))).subarray(0, 3).toString(), 'ID3');
         assert.equal(kbps(await readFile(join(dir, 'b.mp3'))), 64);
     } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('speedUp makes speech really faster without changing its pitch', () => {
+    const tone = Float32Array.from({ length: RATE * 3 }, (_, i) => Math.sin(2 * Math.PI * 200 * i / RATE) * 0.3);
+    const crossings = (x) => { let n = 0; for (let i = 1; i < x.length; i++) if (x[i - 1] < 0 && x[i] >= 0) n++; return n; };
+    for (const rate of [1.1, 1.24, 1.5]) {
+        const fast = speedUp(tone, rate);
+        assert.ok(Math.abs(fast.length / (tone.length / rate) - 1) < 0.01, `length at ${rate}`);
+        const hz = crossings(fast.subarray(RATE / 10, fast.length - RATE / 10)) / ((fast.length - RATE / 5) / RATE);
+        assert.ok(Math.abs(hz - 200) < 6, `pitch stays 200 Hz at ${rate}, got ${hz}`);
+    }
+    assert.equal(speedUp(tone, 1), tone);
+    assert.equal(speedUp(tone, 0.9), tone);
 });
