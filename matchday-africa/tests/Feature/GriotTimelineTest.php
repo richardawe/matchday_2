@@ -12,6 +12,7 @@ use App\Services\Griot\GriotTeller;
 use App\Services\Griot\GriotTimeline;
 use App\Services\Griot\MomentPicker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 class GriotTimelineTest extends TestCase
@@ -217,6 +218,67 @@ class GriotTimelineTest extends TestCase
         $this->assertNotNull($voiced->first()->audioUrl());
         $this->get(route('matches.show', $this->match))->assertSee($voiced->first()->audioUrl(), false);
         \Illuminate\Support\Facades\File::deleteDirectory(public_path("generated/griot/{$this->match->id}"));
+    }
+
+    public function test_recent_clips_can_be_re_recorded_in_batches_with_the_old_files_removed(): void
+    {
+        app(GriotTimeline::class)->savePlays($this->match, $this->plays('summary-liverpool-brighton'));
+        app(GriotTimeline::class)->build($this->match);
+        $fake = storage_path('framework/testing/fake-node-rerecord.sh');
+        @mkdir(dirname($fake), 0777, true);
+        // Writes each job's MP3, reports it and logs how many jobs each run got.
+        $log = storage_path('framework/testing/fake-node-rerecord.log');
+        @unlink($log);
+        file_put_contents($fake, "#!/bin/sh\nexec php -r '\$j=json_decode(file_get_contents(\$argv[3]),true);file_put_contents(\"{$log}\",count(\$j).\"\\n\",FILE_APPEND);\$o=[];foreach(\$j as \$x){@mkdir(dirname(\$x[\"out\"]),0777,true);file_put_contents(\$x[\"out\"],\"ID3\");\$o[]=[\"id\"=>\$x[\"id\"],\"out\"=>\$x[\"out\"],\"seconds\"=>4];}echo json_encode(\$o);' -- \"\$@\"\n");
+        chmod($fake, 0755);
+        // Voice switched off on purpose: an explicit re-record still runs.
+        config(['griot.voice.enabled' => false, 'griot.voice.node' => $fake, 'griot.voice.per_run' => 2]);
+
+        $posts = GriotPost::orderBy('id')->get();
+        $this->assertGreaterThan(5, $posts->count());
+        $dir = public_path("generated/griot/{$this->match->id}");
+        File::ensureDirectoryExists($dir);
+        // Old clips from the previous voice; one post is older than the window and keeps its clip.
+        foreach ($posts as $post) {
+            file_put_contents("{$dir}/{$post->id}-oldvoice.mp3", 'ID3');
+            $post->update(['audio_path' => "generated/griot/{$this->match->id}/{$post->id}-oldvoice.mp3"]);
+        }
+        $old = $posts->first();
+        GriotPost::whereKey($old->id)->update(['created_at' => now()->subDays(10)]);
+
+        try {
+            $this->artisan('griot:voice', ['--since-days' => 7, '--limit' => 3])->assertSuccessful();
+            $this->assertSame(['2', '1'], file($log, FILE_IGNORE_NEW_LINES));
+            $this->assertSame(3, GriotPost::where('audio_path', 'not like', '%-oldvoice.mp3')->count());
+            $this->assertFileDoesNotExist("{$dir}/{$posts[1]->id}-oldvoice.mp3");
+            $this->assertFileExists(public_path(GriotPost::find($posts[1]->id)->audio_path));
+
+            // The rest, in batches of two; what is already current is skipped, the old post is left alone.
+            @unlink($log);
+            $this->artisan('griot:voice', ['--since-days' => 7])->assertSuccessful()->expectsOutputToContain('already current');
+            $runs = array_map('intval', file($log, FILE_IGNORE_NEW_LINES));
+            $this->assertSame($posts->count() - 4, array_sum($runs));
+            $this->assertLessThanOrEqual(2, max($runs));
+            $this->assertSame("generated/griot/{$this->match->id}/{$old->id}-oldvoice.mp3", $old->fresh()->audio_path);
+            $this->assertFileExists("{$dir}/{$old->id}-oldvoice.mp3");
+            $this->assertSame(1, GriotPost::where('audio_path', 'like', '%-oldvoice.mp3')->count());
+            $this->assertCount(1, File::glob("{$dir}/*-oldvoice.mp3"));
+
+            // A new voice version gives new file names; nothing to redo otherwise.
+            @unlink($log);
+            $this->artisan('griot:voice', ['--since-days' => 7])->assertSuccessful();
+            $this->assertFileDoesNotExist($log);
+            config(['griot.voice.version' => '3']);
+            $before = GriotPost::find($posts[1]->id)->audio_path;
+            $this->artisan('griot:voice', ['--since-days' => 7, '--limit' => 1])->assertSuccessful();
+            $this->assertNotSame($before, GriotPost::find($posts[1]->id)->audio_path);
+            $this->assertFileDoesNotExist(public_path($before));
+
+            $this->artisan('griot:voice', ['--since-days' => 'x'])->assertExitCode(2);
+        } finally {
+            File::deleteDirectory($dir);
+            @unlink($log);
+        }
     }
 
     public function test_writer_input_and_fact_check_match_the_training_code(): void

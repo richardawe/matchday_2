@@ -27,6 +27,7 @@ class RadioAudio
             $process = new Process([config('radio.node'), base_path('radio/render.mjs'), '--props', $props,
                 '--out', storage_path('app/'.$path)], base_path('radio'), [
                     'RADIO_TTS_CACHE' => config('radio.cache'), 'RADIO_FFMPEG' => config('radio.ffmpeg'),
+                    'RADIO_BITRATE' => ((int) config('radio.bitrate', 64)).'k',
                 ], null, config('radio.timeout'));
             $process->mustRun();
             $lines = preg_split('/\r?\n/', trim($process->getOutput()));
