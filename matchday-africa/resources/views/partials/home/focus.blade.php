@@ -1,4 +1,4 @@
-<section class="md-focus-hero"><div class="md-wrap"><div class="md-focus-lead"><div><p class="md-eyebrow">AFRICAN PLAYERS IN FOCUS</p><h1>African talent<br><em>playing today.</em></h1><p>See who is involved, the match they are playing in, and every performance number available from API-Football.</p></div><a href="{{ route('discovery.index') }}">Explore all African players →</a></div>
+<section class="md-focus-hero"><div class="md-wrap"><div class="md-focus-lead"><div><p class="md-eyebrow">AFRICAN PLAYERS IN FOCUS</p><h2>African talent<br><em>playing today.</em></h2><p>See who is involved, the match they are playing in, and every performance number available from API-Football.</p></div><a href="{{ route('discovery.index') }}">Explore all African players →</a></div>
 @if($africanPlayersInFocus->isEmpty())
 <div class="md-focus-empty"><h2>No African players are linked to today’s fixtures yet.</h2><p>Player cards will appear after today’s squads and API enrichment finish syncing.</p></div>
 @else

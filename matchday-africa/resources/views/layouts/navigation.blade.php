@@ -34,7 +34,7 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
-                    <x-nav-link :href="route('predictions.index')" :active="request()->routeIs('predictions.*')" class="text-purple-600">
+                    <x-nav-link :href="\App\Services\Griot\GriotChallengeService::url()" :active="request()->routeIs('predictions.*')" class="text-purple-600">
                         {{ \App\Services\Griot\GriotChallengeService::ready() ? __('🥁 Beat the Griot') : __('🎯 Predictions') }}
                     </x-nav-link>
                     @auth
@@ -146,7 +146,7 @@
                             <div class="px-4 py-2">
                                 <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">My Activity</p>
                             </div>
-                            <x-dropdown-link :href="route('predictions.index')">
+                            <x-dropdown-link :href="\App\Services\Griot\GriotChallengeService::url()">
                                 {{ __('🥁 Beat the Griot') }}
                             </x-dropdown-link>
                             <x-dropdown-link :href="route('predictions.history')">
@@ -207,7 +207,7 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
-            <x-responsive-nav-link :href="route('predictions.index')" :active="request()->routeIs('predictions.*')">
+            <x-responsive-nav-link :href="\App\Services\Griot\GriotChallengeService::url()" :active="request()->routeIs('predictions.*')">
                 {{ \App\Services\Griot\GriotChallengeService::ready() ? __('🥁 Beat the Griot') : __('🎯 Predictions') }}
             </x-responsive-nav-link>
             @auth

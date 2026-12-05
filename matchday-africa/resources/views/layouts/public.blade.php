@@ -38,7 +38,7 @@
                                 <x-nav-link :href="route('matches.index')" :active="request()->routeIs('matches.*')">{{ __('Matches') }}</x-nav-link>
                                 <x-nav-link :href="route('reels.index')" :active="request()->routeIs('reels.*')">{{ __('Reels') }}</x-nav-link>
                                 @if(\App\Support\StreamLink::enabled())<x-nav-link :href="\App\Support\StreamLink::url()" :active="request()->routeIs('stream.*')" class="md-nav-live">{{ __('Watch live') }}</x-nav-link>@endif
-                                <x-nav-link :href="route('predictions.index')" :active="request()->routeIs('predictions.*', 'griot.*')">{{ \App\Services\Griot\GriotChallengeService::ready() ? __('Beat the Griot') : __('Predict') }}</x-nav-link>
+                                <x-nav-link :href="\App\Services\Griot\GriotChallengeService::url()" :active="request()->routeIs('predictions.*', 'griot.*')">{{ \App\Services\Griot\GriotChallengeService::ready() ? __('Beat the Griot') : __('Predict') }}</x-nav-link>
                                 <x-nav-link :href="\App\Support\WarLinks::home()" :active="request()->routeIs('war.*')">{{ __('War') }}</x-nav-link>
                                 @if(\App\Models\RadioBulletin::available())<x-nav-link :href="route('radio.index')" :active="request()->routeIs('radio.*')">Listen</x-nav-link>@endif
                                 <div class="inline-flex items-center">
@@ -136,7 +136,7 @@
                         <x-responsive-nav-link :href="route('matches.index')" :active="request()->routeIs('matches.*')">{{ __('Matches') }}</x-responsive-nav-link>
                         <x-responsive-nav-link :href="route('reels.index')" :active="request()->routeIs('reels.*')">{{ __('Reels') }}</x-responsive-nav-link>
                         @if(\App\Support\StreamLink::enabled())<x-responsive-nav-link :href="\App\Support\StreamLink::url()" :active="request()->routeIs('stream.*')">{{ __('Watch live') }}</x-responsive-nav-link>@endif
-                        <x-responsive-nav-link :href="route('predictions.index')" :active="request()->routeIs('predictions.*', 'griot.*')">{{ \App\Services\Griot\GriotChallengeService::ready() ? __('Beat the Griot') : __('Predict') }}</x-responsive-nav-link>
+                        <x-responsive-nav-link :href="\App\Services\Griot\GriotChallengeService::url()" :active="request()->routeIs('predictions.*', 'griot.*')">{{ \App\Services\Griot\GriotChallengeService::ready() ? __('Beat the Griot') : __('Predict') }}</x-responsive-nav-link>
                         <x-responsive-nav-link :href="\App\Support\WarLinks::home()" :active="request()->routeIs('war.*')">{{ __('War') }}</x-responsive-nav-link>
                         @if(\App\Models\RadioBulletin::available())<x-responsive-nav-link :href="route('radio.index')" :active="request()->routeIs('radio.*')">Listen</x-responsive-nav-link>@endif
                     </div>

@@ -4,7 +4,7 @@
      New on Matchday, Watch live, Beat the Griot, reels, As seen on TikTok, next and results, African-first news, players, play. --}}
 @section('content')
 <div class="md-front" id="home-front">
-@include('partials.home.updated')
+<div class="md-front-top"><h1 class="md-front-brand">Matchday Africa: live football for African fans</h1>@include('partials.home.updated')</div>
 @include('partials.home.hero')
 </div>
 @if($hero['kind'] !== 'breaking')@include('partials.breaking', ['variant' => 'banner'])@endif

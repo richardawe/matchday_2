@@ -64,6 +64,15 @@ class GriotChallengeService
         return config('griot_challenge.enabled') && self::tablesReady();
     }
 
+    /**
+     * Where menu links to the challenge point: /beat-the-griot, or the match centre while it is off
+     * (the same places /predictions redirects to, without the extra hop).
+     */
+    public static function url(): string
+    {
+        return self::ready() ? route('griot.challenge') : route('matches.index');
+    }
+
     public function open(): ?GriotChallenge
     {
         return GriotChallenge::with('picks.match.homeTeam', 'picks.match.awayTeam')->where('status', 'open')->latest('id')->first();

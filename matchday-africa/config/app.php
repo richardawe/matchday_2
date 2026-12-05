@@ -57,6 +57,12 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Redirect plain http to https (App\Http\Middleware\CanonicalUrl). Defaults to on when APP_URL is https.
+    'force_https' => (bool) env('APP_FORCE_HTTPS', str_starts_with((string) env('APP_URL', ''), 'https://')),
+
+    // Gzip/Brotli for HTML responses (App\Http\Middleware\CompressResponse).
+    'response_compression' => (bool) env('RESPONSE_COMPRESSION', true),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

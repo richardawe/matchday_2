@@ -36,7 +36,7 @@
 .md-cartoon .md-war-clash footer a:last-child{background:var(--c-surface);color:var(--c-ink)}
 .md-cartoon .md-war-clash footer a:last-child:hover{background:var(--c-surface)}
 .md-cartoon .md-focus-hero{background:var(--c-surface)}
-.md-cartoon .md-focus-lead h1{font-family:var(--c-display);font-weight:400}
+.md-cartoon .md-focus-lead h1,.md-cartoon .md-focus-lead h2{font-family:var(--c-display);font-weight:400}
 .md-cartoon .md-focus-person>img,.md-cartoon .md-focus-person>span{background:var(--c-surface)}
 .md-cartoon .md-focus-person h2{font-family:var(--c-display);font-weight:400}
 .md-cartoon .md-focus-fixture{background:var(--c-surface)}
