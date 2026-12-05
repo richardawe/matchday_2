@@ -10,7 +10,7 @@
 @endphp
 <section class="md-centre"><div class="md-wrap">
     <header class="md-centre-head">
-        <div><p class="md-eyebrow">MATCH CENTRE</p><h1>{{ $heading }}</h1><p>{{ $filter === 'live' ? 'Every match in play right now.' : $day->format('l j F Y') }} · {{ $matchTotal }} {{ Str::plural('match', $matchTotal) }}</p></div>
+        <div><p class="md-eyebrow">MATCH CENTRE</p><h1>{{ ($filter === 'live' || $day->isToday()) ? 'Live scores and fixtures today' : 'Scores and fixtures: '.$heading }}</h1><p>{{ $filter === 'live' ? 'Every match in play right now.' : $day->format('l j F Y') }} · {{ $matchTotal }} {{ Str::plural('match', $matchTotal) }}</p></div>
     </header>
 
     <nav class="md-centre-days" aria-label="Choose a day">

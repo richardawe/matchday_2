@@ -31,6 +31,8 @@ class SocialMetaService
             $overrides = $content + $overrides;
         }
         $meta = array_merge($meta, array_filter($overrides, fn ($v) => $v !== null && $v !== ''));
+        // Always the clean address, never /index.php/<path> (CanonicalUrl redirects those as well).
+        $meta['url'] = \App\Http\Middleware\CanonicalUrl::cleanUrl((string) $meta['url']);
         $meta['description'] = Str::limit(trim(preg_replace('/\s+/', ' ', strip_tags((string) $meta['description']))), 160, '…');
 
         $meta['open_graph'] = array_filter([

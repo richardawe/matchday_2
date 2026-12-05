@@ -7,6 +7,8 @@
     <p class="text-center mt-4"><span id="match-status">{{ $match->live_label }}</span> · {{ $match->kickoffLabel('D, j M · H:i') }}@if($match->venue_name) · {{ $match->venue_name }}@endif @if($match->referee_name) · Referee {{ $match->referee_name }}@endif</p>
     <div class="md-room-actions"><a class="md-primary" href="#prediction-arena">Predict this match</a><x-alert-button :match="$match" /><a class="md-primary" href="{{ route('war.match',$match) }}#game">Kick off Matchday War</a><button class="md-secondary md-share" data-share-campaign="{{ request()->filled('moment') ? 'moment' : 'match' }}" data-share-title="{{ $match->homeTeam?->name }} vs {{ $match->awayTeam?->name }}" data-share-text="Make your prediction on Matchday Africa.">Share</button></div>
     @php($matchTitle = $match->homeTeam?->name.($match->isFinished() ? " {$match->home_score}–{$match->away_score} " : ' v ').$match->awayTeam?->name)
+    @php($started = $match->isFinished() || in_array($match->status, \App\Models\FootballMatch::LIVE_STATUSES, true))
+    <h1 class="sr-only">{{ $match->homeTeam?->name }} {{ $started && $match->home_score !== null && $match->away_score !== null ? $match->home_score.'–'.$match->away_score : 'v' }} {{ $match->awayTeam?->name }}</h1>
     <x-share-bar :url="route('matches.show', $match)" :text="$match->isFinished() ? $matchTitle.': the story, the reel and the stats.' : $matchTitle.': who wins? Make your call on Matchday Africa.'" campaign="match" />
     <div class="md-room-follow"><span>Follow Matchday Africa</span><x-social-follow /></div>
 </div></section>

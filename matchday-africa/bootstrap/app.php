@@ -18,7 +18,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['md_visitor', \App\Support\SiteStyle::COOKIE]);
         // Global: a request for a real file may not match a route, so the web group never runs.
         $middleware->prepend(\App\Http\Middleware\ServePublicFiles::class);
-        $middleware->web(append: [\App\Http\Middleware\CaptureAttribution::class, \App\Http\Middleware\SiteStylePreview::class]);
+        // Gzip/Brotli for HTML (the host sends pages uncompressed), outside everything that changes the body.
+        $middleware->prepend(\App\Http\Middleware\CompressResponse::class);
+        // First of all: http → https and /index.php/<path> → /<path>, one 301.
+        $middleware->prepend(\App\Http\Middleware\CanonicalUrl::class);
+        $middleware->web(append: [\App\Http\Middleware\CaptureAttribution::class, \App\Http\Middleware\SiteStylePreview::class, \App\Http\Middleware\PublicPageCache::class]);
         $middleware->alias([
             'admin' => \App\Http\Middleware\AdminMiddleware::class,
         ]);

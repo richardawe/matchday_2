@@ -39,6 +39,12 @@ class SitemapController extends Controller
             $add($name === 'war.index' ? \App\Support\WarLinks::home() : route($name), null, $freq, $priority);
         }
 
+        // Social landing page and Beat the Griot (the menu's link; /predictions only redirects there).
+        $add(route('start'), now()->startOfDay(), 'daily', '0.6');
+        if (\App\Services\Griot\GriotChallengeService::ready()) {
+            $add(route('griot.challenge'), \App\Models\GriotChallenge::max('updated_at') ?? now()->startOfDay(), 'daily', '0.7');
+        }
+
         $utc = now('UTC');
         $matches = FootballMatch::whereBetween('match_date', [$utc->copy()->subDays(90)->format('Y-m-d H:i:s'), $utc->copy()->addDays(14)->format('Y-m-d H:i:s')])
             ->whereNotNull('home_team_id')->whereNotNull('away_team_id')
