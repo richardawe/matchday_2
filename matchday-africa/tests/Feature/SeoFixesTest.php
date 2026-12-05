@@ -108,6 +108,64 @@ class SeoFixesTest extends TestCase
         }
     }
 
+    public function test_public_pages_send_an_expires_matching_their_max_age_so_the_host_adds_none(): void
+    {
+        config(['radio.enabled' => true]);
+        $finished = $this->match(['status' => 'FINISHED', 'home_score' => 2, 'away_score' => 1]);
+
+        foreach (['/', '/matches', '/listen', '/blogs', route('matches.show', $finished)] as $url) {
+            $response = $this->get($url)->assertOk();
+            $this->assertContains('max-age=60', $this->directives($this->cacheControl($response)), $url);
+            $this->assertContains('public', $this->directives($this->cacheControl($response)), $url);
+            $this->assertExpiresIn($response, 60, $url);
+        }
+    }
+
+    public function test_sitemap_sends_an_expires_matching_its_max_age(): void
+    {
+        $response = $this->get('/sitemap.xml')->assertOk();
+
+        $this->assertContains('max-age=3600', $this->directives($this->cacheControl($response)));
+        $this->assertExpiresIn($response, 3600, 'sitemap');
+    }
+
+    public function test_stream_feed_is_no_store_with_an_expired_expires(): void
+    {
+        config(['stream.enabled' => true]);
+        $response = $this->getJson('/stream/feed')->assertOk();
+
+        $this->assertContains('no-store', $this->directives($this->cacheControl($response)));
+        $expires = (string) $response->headers->get('Expires');
+        $this->assertTrue($expires === '0' || strtotime($expires) < time(), "Expires: {$expires}");
+    }
+
+    public function test_signed_in_pages_and_the_score_api_keep_their_private_headers(): void
+    {
+        $user = User::factory()->create();
+        foreach (['/', '/matches', '/blogs'] as $url) {
+            $response = $this->actingAs($user)->get($url)->assertOk();
+            $this->assertStringContainsString('private', $this->cacheControl($response), $url);
+            $this->assertNoFutureExpires($response, $url);
+        }
+
+        $pulse = $this->get('/api/matchday-pulse')->assertOk();
+        $this->assertStringNotContainsString('public', $this->cacheControl($pulse));
+        $this->assertNoFutureExpires($pulse, 'pulse');
+    }
+
+    private function assertExpiresIn($response, int $seconds, string $label): void
+    {
+        $expires = (string) $response->headers->get('Expires');
+        $this->assertMatchesRegularExpression('/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/', $expires, $label);
+        $this->assertEqualsWithDelta(time() + $seconds, strtotime($expires), 5, $label);
+    }
+
+    private function assertNoFutureExpires($response, string $label): void
+    {
+        $expires = $response->headers->get('Expires');
+        $this->assertTrue($expires === null || strtotime((string) $expires) <= time(), "{$label} Expires: {$expires}");
+    }
+
     // 4. One H1
 
     public function test_each_listed_page_has_exactly_one_h1_with_the_agreed_words(): void

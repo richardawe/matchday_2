@@ -27,6 +27,8 @@ class StreamController extends Controller
         // Every open stream asks every few seconds; one database read a second serves them all.
         $snapshot = Cache::remember('stream:snapshot', now()->addSecond(), fn () => $feed->snapshot());
 
-        return response()->json($snapshot)->header('Cache-Control', 'no-store');
+        return response()->json($snapshot)->header('Cache-Control', 'no-store')
+            // A past Expires keeps the host from adding its own max-age.
+            ->header('Expires', '0');
     }
 }
