@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class PublicPageCache
 {
+    public const MAX_AGE = 60;
+
     public const HEADER = 'public, max-age=60, stale-while-revalidate=300';
 
     private const ROUTES = ['home', 'matches.index', 'radio.index', 'blogs.index'];
@@ -30,9 +32,17 @@ class PublicPageCache
 
         $response->headers->set('Cache-Control', self::HEADER);
         $response->headers->remove('Pragma');
-        $response->headers->remove('Expires');
+        // The host adds its own max-age=600 and Expires to any response without an Expires header,
+        // so send one that matches our max-age.
+        $response->headers->set('Expires', self::expires(self::MAX_AGE));
 
         return $response;
+    }
+
+    /** An HTTP date (GMT) the given number of seconds from now. */
+    public static function expires(int $seconds): string
+    {
+        return gmdate('D, d M Y H:i:s', time() + $seconds).' GMT';
     }
 
     private function cacheableRoute(Request $request): bool

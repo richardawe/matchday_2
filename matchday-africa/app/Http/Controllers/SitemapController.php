@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\PublicPageCache;
 use App\Models\Blog;
 use App\Models\FootballMatch;
 use App\Models\Team;
@@ -20,7 +21,7 @@ class SitemapController extends Controller
     {
         $xml = Cache::remember('sitemap.xml', 3600, fn () => $this->build());
 
-        return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8', 'Cache-Control' => 'public, max-age=3600']);
+        return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8', 'Cache-Control' => 'public, max-age=3600', 'Expires' => PublicPageCache::expires(3600)]);
     }
 
     private function build(): string
