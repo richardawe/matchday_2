@@ -164,5 +164,9 @@ class EmailSignupProtectionTest extends TestCase
         $this->assertFalse($check->deliverable('fan@mailinator.com'));
         $this->assertFalse((new EmailAddressCheck(fn () => false))->deliverable('fan@gmail.com'));
         $this->assertFalse((new EmailAddressCheck(fn () => throw new \RuntimeException('dns')))->deliverable('fan@gmail.com'));
+
+        $this->assertTrue(EmailAddressCheck::mxAcceptsMail([['host' => 'gmail.com', 'pri' => 5, 'target' => 'gmail-smtp-in.l.google.com']]));
+        $this->assertFalse(EmailAddressCheck::mxAcceptsMail([['host' => 'example.com', 'pri' => 0, 'target' => '']]));
+        $this->assertFalse(EmailAddressCheck::mxAcceptsMail([['host' => 'example.com', 'pri' => 0, 'target' => '.']]));
     }
 }

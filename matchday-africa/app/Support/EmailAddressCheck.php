@@ -69,16 +69,26 @@ class EmailAddressCheck
         $fqdn = rtrim($domain, '.').'.';
         $mx = @dns_get_record($fqdn, DNS_MX);
         if (is_array($mx) && $mx !== []) {
-            // A "null MX" (RFC 7505: priority 0, target ".") says the domain takes no mail.
-            foreach ($mx as $record) {
-                if (trim((string) ($record['target'] ?? ''), '.') !== '') {
-                    return true;
-                }
-            }
-
-            return false;
+            return self::mxAcceptsMail($mx);
         }
 
         return @checkdnsrr($fqdn, 'A') || @checkdnsrr($fqdn, 'AAAA');
+    }
+
+    /**
+     * Do these MX records name a real mail host? A "null MX" (RFC 7505: target ".") says the
+     * domain takes no mail, as example.com does.
+     *
+     * @param array<int, array<string, mixed>> $records from dns_get_record(..., DNS_MX)
+     */
+    public static function mxAcceptsMail(array $records): bool
+    {
+        foreach ($records as $record) {
+            if (trim((string) ($record['target'] ?? ''), '.') !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

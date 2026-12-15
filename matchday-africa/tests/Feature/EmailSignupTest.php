@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\EmailSubscriber;
 use App\Models\User;
 use App\Support\Attribution;
-use App\Support\EmailAddressCheck;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -19,7 +18,6 @@ class EmailSignupTest extends TestCase
         parent::setUp();
         Mail::fake();
         config(['services.turnstile.secret_key' => null, 'services.turnstile.site_key' => null]);
-        $this->app->instance(EmailAddressCheck::class, new EmailAddressCheck(fn () => true));
     }
 
     public function test_footer_offers_the_optional_weekend_email(): void
