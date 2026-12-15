@@ -64,6 +64,7 @@
                     <label class="sr-only" for="footer-email">Email address</label>
                     <input id="footer-email" type="email" name="email" required maxlength="255" autocomplete="email" placeholder="Your email" value="{{ old('email') }}">
                     <input type="text" name="website" tabindex="-1" autocomplete="off" class="md-hp" aria-hidden="true">
+                    @include('partials.turnstile')
                     <button type="submit">Send me the fixtures</button>
                     @error('email')<span class="md-footer-signup-error" role="alert">{{ $message }}</span>@enderror
                     <small>By signing up you agree to our <a href="{{ route('privacy') }}">privacy policy</a>.</small>

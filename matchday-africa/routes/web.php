@@ -48,6 +48,8 @@ Route::permanentRedirect('/cookie-policy', '/cookies');
 Route::get('/community', [App\Http\Controllers\CommunityController::class, 'index'])->name('community');
 Route::get('/sitemap.xml', App\Http\Controllers\SitemapController::class)->name('sitemap');
 Route::post('/subscribe', [App\Http\Controllers\EmailSubscriptionController::class, 'store'])->middleware('throttle:6,1')->name('subscribe');
+Route::get('/subscribe/confirm/{token}', [App\Http\Controllers\EmailSubscriptionController::class, 'showConfirm'])->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:30,1')->name('subscribe.confirm');
+Route::post('/subscribe/confirm/{token}', [App\Http\Controllers\EmailSubscriptionController::class, 'confirm'])->where('token', '[A-Za-z0-9]{20,64}')->middleware('throttle:30,1')->name('subscribe.confirm.store');
 Route::get('/unsubscribe/{token}', [App\Http\Controllers\EmailSubscriptionController::class, 'unsubscribe'])->where('token', '[A-Za-z0-9]{20,64}')->name('unsubscribe');
 
 // /start: the one landing page for social bios (see StartController); old bio links redirect with their UTM tags.

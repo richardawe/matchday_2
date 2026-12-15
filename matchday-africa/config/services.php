@@ -28,6 +28,17 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
+    // Cloudflare Turnstile on public forms that email a typed address. No secret = check skipped.
+    'turnstile' => [
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret_key' => env('TURNSTILE_SECRET_KEY'),
+    ],
+
+    // Footer weekend email signup: confirmation emails sent per rolling hour across the whole form.
+    'subscribe' => [
+        'hourly_cap' => (int) env('SUBSCRIBE_HOURLY_CAP', 30),
+    ],
+
     'stripe' => [
         'key' => env('STRIPE_KEY'),
         'secret' => env('STRIPE_SECRET'),
