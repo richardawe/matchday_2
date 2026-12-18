@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use App\Support\EmailAddressCheck;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\File;
 
@@ -13,6 +14,9 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
         $this->startedAt = microtime(true) - 1;
+        // Tests never look up mail servers in real DNS (CI and local resolvers differ); syntax and
+        // throwaway-domain checks still run. Tests of the lookup itself bind their own resolver.
+        $this->app->instance(EmailAddressCheck::class, new EmailAddressCheck(fn (string $domain) => true));
     }
 
     protected function tearDown(): void

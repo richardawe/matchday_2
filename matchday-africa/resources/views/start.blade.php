@@ -22,6 +22,7 @@
                         <label class="sr-only" for="start-email">Email address</label>
                         <input id="start-email" type="email" name="email" required maxlength="255" autocomplete="email" placeholder="Your email" value="{{ old('email') }}">
                         <input type="text" name="website" tabindex="-1" autocomplete="off" class="md-hp" aria-hidden="true">
+                        @include('partials.turnstile')
                         <button type="submit" class="md-primary md-start-go">{{ $primary['label'] }}</button>
                         @error('email')<span class="md-start-error" role="alert">{{ $message }}</span>@enderror
                     </form>
