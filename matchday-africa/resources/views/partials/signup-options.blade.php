@@ -17,6 +17,8 @@
         <label><span class="sr-only">Your name</span><input name="name" autocomplete="name" placeholder="Your name" required maxlength="255"></label>
         <label><span class="sr-only">Email</span><input name="email" type="email" autocomplete="email" placeholder="Email" required maxlength="255"></label>
         <label><span class="sr-only">Password</span><input name="password" type="password" autocomplete="new-password" placeholder="Password (8+ characters)" required minlength="8"></label>
+        <input type="text" name="website" tabindex="-1" autocomplete="off" class="md-hp" aria-hidden="true">
+        @include('partials.turnstile')
         <button class="md-primary">Create my free account</button>
     </form>
     <p class="md-signup-login">Already in? <a href="{{ route('login', $utmTags) }}">Log in</a> and your pick comes with you.</p>

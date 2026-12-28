@@ -40,6 +40,7 @@
                     <input id="warriors-email" type="email" name="email" required maxlength="255" autocomplete="email" placeholder="Your email" value="{{ old('email') }}"
                            @error('email') aria-invalid="true" aria-describedby="warriors-email-error" @enderror>
                     <input type="text" name="website" tabindex="-1" autocomplete="off" class="md-hp" aria-hidden="true">
+                    @include('partials.turnstile')
                     <button type="submit" class="md-primary">Tell me when it's ready</button>
                     @error('email')<span class="md-warriors-error" id="warriors-email-error" role="alert">{{ $message }}</span>@enderror
                 </form>

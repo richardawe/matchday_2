@@ -97,7 +97,7 @@ Route::prefix('war')->name('war.')->group(function () {
     Route::post('/api/rooms/{room}/start', [WarRoomController::class, 'start'])->name('api.rooms.start');
     Route::post('/api/rooms/{room}/action', [WarRoomController::class, 'action'])->name('api.rooms.action');
     Route::post('/api/growth/referral', [WarGrowthController::class, 'referral'])->name('api.growth.referral');
-    Route::post('/api/growth/subscribe', [WarGrowthController::class, 'subscribe'])->name('api.growth.subscribe');
+    Route::post('/api/growth/subscribe', [WarGrowthController::class, 'subscribe'])->middleware('throttle:6,1')->name('api.growth.subscribe');
     Route::middleware(['auth','admin'])->prefix('api/admin')->name('api.admin.')->group(function () {
         Route::get('/campaigns', [WarGrowthController::class, 'campaigns'])->name('campaigns');
         Route::post('/campaigns/generate', [WarGrowthController::class, 'generate'])->name('campaigns.generate');
