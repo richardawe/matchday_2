@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @section('title','Beat the Griot')
 @section('header')
-<div class="md-admin-heading"><div><p class="md-eyebrow">BEAT THE GRIOT</p><h1>Rounds and winners.</h1><p>The Griot plans each Premier League round's three calls and scores them by itself. After each round {{ (int) config('griot_challenge.winners') }} fans who beat it are drawn at random. They message us on X or Instagram with their code, number and network; credit the data from your phone, then record it here.</p></div></div>
+<div class="md-admin-heading"><div><p class="md-eyebrow">BEAT THE GRIOT</p><h1>Rounds and winners.</h1><p>The Griot plans each Premier League round's three calls and scores them by itself. After each round {{ (int) config('griot_challenge.winners') }} fans who beat it are drawn at random. They get an email with a claim link to leave their number and network (or message us on X or Instagram with their code); credit the data from your phone, then record it here.</p></div></div>
 @endsection
 @section('content')
 <div class="md-xdesk md-signups">
@@ -43,15 +43,23 @@
    @else<p>No calls from fans with an account yet.</p>@endif
   </details>
   @if($c->winners->isNotEmpty())
-   <table class="md-signup-table"><thead><tr><th>Code</th><th>Winner</th><th>Email</th><th>Credited</th></tr></thead><tbody>
+   @php($roundPoints = $points[$c->id] ?? collect())
+   <table class="md-signup-table"><thead><tr><th>Code</th><th>Winner</th><th>Email</th><th>Points</th><th>Claim</th><th>Actions</th></tr></thead><tbody>
     @foreach($c->winners as $w)
+     @php($pts = $roundPoints[$w->user_id] ?? null)
      <tr><td><b>{{ $w->code }}</b></td><td>{{ $w->user?->name }}@if($w->user?->username) ({{ '@'.$w->user->username }})@endif</td><td>{{ $w->user?->email }}</td>
-      <td>@if($w->credited_at){{ $w->network }} {{ $w->phone }} · {{ $w->credited_at->format('j M H:i') }} by {{ $w->creditedBy?->name }}@if($w->note)<br><small>{{ $w->note }}</small>@endif
-       @else<form method="POST" action="{{ route('admin.griot.credit', $w) }}" class="md-griot-credit">@csrf
-        <input name="phone" required maxlength="32" placeholder="Phone number" aria-label="Phone number for {{ $w->code }}">
-        <select name="network" required aria-label="Network for {{ $w->code }}">@foreach(config('griot_challenge.networks') as $n)<option>{{ $n }}</option>@endforeach</select>
+      <td>@if($pts !== null){{ $pts }} vs {{ (int) $c->griot_points }}@else–@endif</td>
+      <td>@if($w->credited_at)<b>Credited</b> · {{ $w->network }} {{ $w->phone }} · {{ $w->credited_at->format('j M H:i') }} by {{ $w->creditedBy?->name }}@if($w->note)<br><small>{{ $w->note }}</small>@endif
+       @elseif($w->claimed_at)<b>Claimed</b> {{ $w->claimed_at->format('j M H:i') }}<br>{{ $w->network }} {{ $w->phone }}
+       @else<b>Unclaimed</b>@endif
+       @if(!$w->credited_at && $w->winner_emailed_at)<br><small>Emailed {{ $w->winner_emailed_at->format('j M H:i') }}</small>@endif</td>
+      <td>@if(!$w->credited_at)<form method="POST" action="{{ route('admin.griot.credit', $w) }}" class="md-griot-credit">@csrf
+        <input name="phone" required maxlength="32" placeholder="Phone number" aria-label="Phone number for {{ $w->code }}" value="{{ old('phone', $w->phone) }}">
+        <select name="network" required aria-label="Network for {{ $w->code }}">@foreach(config('griot_challenge.networks') as $n)<option @selected(old('network', $w->network) === $n)>{{ $n }}</option>@endforeach</select>
         <input name="note" maxlength="500" placeholder="Note (optional)" aria-label="Note for {{ $w->code }}">
-        <button class="md-primary" type="submit">Mark credited</button></form>@endif</td></tr>
+        <button class="md-primary" type="submit">Mark credited</button></form>
+       <form method="POST" action="{{ route('admin.griot.resend-email', $w) }}" class="md-griot-credit">@csrf
+        <button class="md-secondary" type="submit">Resend winner email</button></form>@else–@endif</td></tr>
     @endforeach
    </tbody></table>
   @elseif($c->status === 'scored')<p>Nobody beat the Griot this round.</p>@endif

@@ -21,6 +21,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/users/export.csv', [\App\Http\Controllers\Admin\UserController::class, 'export'])->name('users.export');
     Route::get('/griot', [\App\Http\Controllers\Admin\GriotChallengeController::class, 'index'])->name('griot.index');
     Route::post('/griot/winners/{winner}/credit', [\App\Http\Controllers\Admin\GriotChallengeController::class, 'credit'])->name('griot.credit');
+    Route::post('/griot/winners/{winner}/resend-email', [\App\Http\Controllers\Admin\GriotChallengeController::class, 'resendEmail'])->name('griot.resend-email');
     Route::get('/player-photos', [\App\Http\Controllers\Admin\PlayerPhotoController::class, 'index'])->name('player-photos.index');
     Route::get('/youtube', [\App\Http\Controllers\Admin\YouTubeController::class, 'index'])->name('youtube.index');
     Route::get('/youtube/connect', [\App\Http\Controllers\Admin\YouTubeController::class, 'connect'])->name('youtube.connect');
