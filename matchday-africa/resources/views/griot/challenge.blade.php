@@ -27,8 +27,12 @@
             <h2 id="griot-won">You won {{ $prize }}!</h2>
             @if($myWin->credited_at)
                 <p>Credited to {{ $myWin->network }} on {{ $myWin->credited_at->format('D j M') }}. Enjoy the data.</p>
+            @elseif($myWin->claimed_at)
+                <p>Your claim details are saved ({{ $myWin->network }} {{ $myWin->phone }}). We credit the data by hand, usually within a day. <a href="{{ route('griot.claim', $myWin->code) }}">Check or correct them</a>.</p>
+                <p>Your code: <b class="md-griot-code">{{ $myWin->code }}</b></p>
             @else
-                <p>Send a message to @foreach($accounts as $a)<a href="{{ $a['url'] }}" rel="noopener" target="_blank">{{ $a['handle'] }} on {{ $a['name'] }}</a>@if(!$loop->last) or @endif @endforeach with:</p>
+                <p><a class="md-primary" href="{{ route('griot.claim', $myWin->code) }}">Claim your data</a></p>
+                <p>Use the claim link (we emailed it to you too) to leave your number and network. Or send a message to @foreach($accounts as $a)<a href="{{ $a['url'] }}" rel="noopener" target="_blank">{{ $a['handle'] }} on {{ $a['name'] }}</a>@if(!$loop->last) or @endif @endforeach with:</p>
                 <ol><li>your code <b class="md-griot-code">{{ $myWin->code }}</b></li><li>your phone number ({{ config('griot_challenge.country') }})</li><li>your network: {{ implode(', ', config('griot_challenge.networks')) }}</li></ol>
                 <p><small>We credit the data by hand, usually within a day. We never ask for a PIN or a password.</small></p>
             @endif
@@ -89,7 +93,7 @@
             @if($last->winners->isNotEmpty())
                 <h3>This round's {{ $last->winners->count() }} {{ Str::plural('winner', $last->winners->count()) }} of {{ $prize }}</h3>
                 <ul class="md-griot-winners">@foreach($last->winners as $w)<li>{{ \App\Services\Griot\GriotChallengeService::publicName($w->user) }}@if($w->credited_at) <small>credited</small>@endif</li>@endforeach</ul>
-                <p class="md-griot-fine">Winners: check your Matchday inbox for your code, then message us on @foreach($accounts as $a)<a href="{{ $a['url'] }}" rel="noopener" target="_blank">{{ $a['name'] }} ({{ $a['handle'] }})</a>@if(!$loop->last) or @endif @endforeach.</p>
+                <p class="md-griot-fine">Winners: check your email or your Matchday inbox for your code and claim link, then open the claim link to leave your number and network, or message us on @foreach($accounts as $a)<a href="{{ $a['url'] }}" rel="noopener" target="_blank">{{ $a['name'] }} ({{ $a['handle'] }})</a>@if(!$loop->last) or @endif @endforeach.</p>
             @endif
         </section>
     @endif

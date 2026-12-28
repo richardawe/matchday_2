@@ -7,6 +7,7 @@ use App\Models\GriotChallenge;
 use App\Models\GriotChallengeEntry;
 use App\Models\GriotChallengeMatch;
 use App\Models\GriotChallengeWinner;
+use App\Mail\GriotWinnerEmail;
 use App\Models\GuestPrediction;
 use App\Models\PushSubscription;
 use App\Models\User;
@@ -20,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -32,8 +34,9 @@ use Illuminate\Support\Str;
  *  2. remind - three hours before the first kick-off, fans with alerts on who have calls missing.
  *  3. score - once all three are confirmed finished: 3 points for the exact score, 1 for the
  *             result; fans with more points than the Griot beat it, and ten of them are drawn
- *             at random for the prize. Winners quote their code to a Matchday social account
- *             and an admin credits the data by hand (/admin/griot).
+ *             at random for the prize. Winners get an email with a claim link
+ *             (/beat-the-griot/claim/{code}) to leave their number and network, or quote their
+ *             code to a Matchday social account; an admin credits the data by hand (/admin/griot).
  *
  * Fans' calls are ordinary score predictions (user_predictions / guest_predictions), so a call
  * made on the match page counts here too. A call counts only if it was made before kick-off.
@@ -426,9 +429,10 @@ class GriotChallengeService
             $this->alerts->deliver(collect([$users[$entry->user_id] ?? null]), new InboxMessage(
                 'griot_winner',
                 "You won {$prize}!",
-                "You beat the Griot ({$entry->points} to {$challenge->griot_points}) and you're one of this week's winners. Send a message to {$accounts} with your code {$code}, your phone number and network (".config('griot_challenge.country').', '.implode(', ', config('griot_challenge.networks')).'). We credit your data by hand within a day.',
-                $url, ['code' => $code],
+                "You beat the Griot ({$entry->points} to {$challenge->griot_points}) and you're one of this week's winners. Open the claim link (also in your email) to leave your phone number and network (".config('griot_challenge.country').', '.implode(', ', config('griot_challenge.networks'))."), or send a message to {$accounts} with your code {$code}, your phone number and network. We credit your data by hand within a day.",
+                route('griot.claim', $code), ['code' => $code],
             ), true, 'griot-winner-'.$challenge->id);
+            $this->emailWinner($winners[$entry->user_id]);
         }
         $beat = $groups->get('beat', collect())->map(fn ($e) => $users[$e->user_id] ?? null);
         $this->alerts->deliver($beat, new InboxMessage('griot_challenge', 'You beat the Griot!',
@@ -436,6 +440,32 @@ class GriotChallengeService
         $lost = $groups->get('lost', collect())->map(fn ($e) => $users[$e->user_id] ?? null);
         $this->alerts->deliver($lost, new InboxMessage('griot_challenge', 'The Griot won this round',
             "The Griot scored {$challenge->griot_points}. The next three calls are up: try again.", $url), true, 'griot-result-'.$challenge->id);
+    }
+
+    /**
+     * Emails a drawn winner their code and claim link, with their points for the round. Used when a
+     * round is scored and by the admin's "Resend winner email". A mail error is logged, never thrown,
+     * so scoring and the other winners carry on. Returns whether the email went out.
+     */
+    public function emailWinner(GriotChallengeWinner $winner): bool
+    {
+        $winner->loadMissing(['challenge', 'user']);
+        $email = trim((string) $winner->user?->email);
+        if ($email === '' || !$winner->challenge) {
+            return false;
+        }
+        $points = GriotChallengeEntry::where('griot_challenge_id', $winner->griot_challenge_id)
+            ->where('user_id', $winner->user_id)->value('points');
+        try {
+            Mail::to($email)->send(new GriotWinnerEmail($winner, $points === null ? null : (int) $points));
+            $winner->forceFill(['winner_emailed_at' => now()])->save();
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('Beat the Griot winner email failed', ['winner' => $winner->id, 'code' => $winner->code, 'error' => $e->getMessage()]);
+
+            return false;
+        }
     }
 
     // ------------------------------------------------------------------ helpers

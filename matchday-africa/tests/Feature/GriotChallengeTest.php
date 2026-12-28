@@ -17,7 +17,9 @@ use App\Services\Griot\GriotForecaster;
 use App\Services\GuestPredictions;
 use App\Services\MatchPredictionRecorder;
 use Carbon\Carbon;
+use App\Mail\GriotWinnerEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class GriotChallengeTest extends TestCase
@@ -174,6 +176,187 @@ class GriotChallengeTest extends TestCase
         $this->actingAs($winner->user)->get('/beat-the-griot')->assertSee('You won 1GB of data!')->assertSee($winner->code)->assertSee('@matchdayafrica');
     }
 
+    public function test_scoring_emails_each_drawn_winner_their_claim_link(): void
+    {
+        Mail::fake();
+        config(['griot_challenge.winners' => 2]);
+        [$challenge, $fans] = $this->scoredRound(winners: 3, losers: 1);
+
+        $winners = $challenge->winners()->with('user')->get();
+        $this->assertCount(2, $winners);
+        Mail::assertSent(GriotWinnerEmail::class, 2);
+        foreach ($winners as $w) {
+            Mail::assertSent(GriotWinnerEmail::class, fn (GriotWinnerEmail $m) => $m->hasTo($w->user->email) && $m->winner->is($w));
+            $this->assertNotNull($w->fresh()->winner_emailed_at);
+        }
+        $notDrawn = $fans->reject(fn ($u) => $winners->pluck('user_id')->contains($u->id));
+        foreach ($notDrawn as $u) {
+            Mail::assertNotSent(GriotWinnerEmail::class, fn (GriotWinnerEmail $m) => $m->hasTo($u->email));
+        }
+
+        $w = $winners->first();
+        $text = (new GriotWinnerEmail($w->fresh(), 9))->render();
+        $this->assertStringContainsString("round #{$challenge->id}", $text);
+        $this->assertStringContainsString($challenge->fresh()->datesLabel(), $text);
+        $this->assertStringContainsString('9 to 3', $text);
+        $this->assertStringContainsString($w->code, $text);
+        $this->assertStringContainsString(route('griot.claim', $w->code), $text);
+        $this->assertStringContainsString('never asks for a PIN or a password', $text);
+        // The in-app message still goes out and now points at the claim page.
+        $inbox = $w->user->notifications()->get()->firstWhere('data.type', 'griot_winner');
+        $this->assertNotNull($inbox);
+        $this->assertSame(route('griot.claim', $w->code), $inbox->data['url']);
+    }
+
+    public function test_a_mail_error_does_not_stop_scoring(): void
+    {
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP down'));
+        [$challenge] = $this->scoredRound(winners: 2, losers: 0);
+
+        $this->assertSame('scored', $challenge->fresh()->status);
+        $this->assertSame(2, $challenge->winners()->count());
+        $this->assertSame(0, $challenge->winners()->whereNotNull('winner_emailed_at')->count());
+    }
+
+    public function test_claim_page_needs_a_login_and_the_winners_own_account(): void
+    {
+        $challenge = $this->round();
+        $fan = User::factory()->create();
+        $winner = GriotChallengeWinner::create(['griot_challenge_id' => $challenge->id, 'user_id' => $fan->id, 'code' => 'GRIOT-AB123']);
+
+        $this->get('/beat-the-griot/claim/GRIOT-AB123')->assertRedirect(route('login'));
+        $this->post('/beat-the-griot/claim/GRIOT-AB123', ['phone' => '08031234567', 'network' => 'MTN'])->assertRedirect(route('login'));
+
+        $other = User::factory()->create();
+        $this->actingAs($other)->get('/beat-the-griot/claim/GRIOT-AB123')->assertForbidden();
+        $this->actingAs($other)->post('/beat-the-griot/claim/GRIOT-AB123', ['phone' => '08031234567', 'network' => 'MTN'])->assertForbidden();
+        $this->assertNull($winner->fresh()->phone);
+        $this->actingAs($fan)->get('/beat-the-griot/claim/GRIOT-NOPE1')->assertNotFound();
+
+        config(['griot_challenge.enabled' => false]);
+        $this->actingAs($fan)->get('/beat-the-griot/claim/GRIOT-AB123')->assertNotFound();
+    }
+
+    public function test_winner_claims_with_a_nigerian_number_and_network(): void
+    {
+        $challenge = $this->round();
+        $challenge->update(['status' => 'scored', 'griot_points' => 2]);
+        $fan = User::factory()->create();
+        \App\Models\GriotChallengeEntry::create(['griot_challenge_id' => $challenge->id, 'user_id' => $fan->id, 'points' => 5, 'beat' => true]);
+        $winner = GriotChallengeWinner::create(['griot_challenge_id' => $challenge->id, 'user_id' => $fan->id, 'code' => 'GRIOT-AB123']);
+
+        $this->actingAs($fan)->get(route('griot.claim', 'GRIOT-AB123'))->assertOk()
+            ->assertSee('GRIOT-AB123')->assertSee("round #{$challenge->id}", false)->assertSee('You scored 5')
+            ->assertSee('Claim my data')->assertSee('We never ask for a PIN or a password.')
+            ->assertSee('<option value="9mobile"', false);
+
+        $this->actingAs($fan)->post(route('griot.claim.store', 'GRIOT-AB123'), ['phone' => '+234 803-123 4567', 'network' => 'Airtel'])
+            ->assertRedirect(route('griot.claim', 'GRIOT-AB123'))->assertSessionHas('griot_claim');
+        $winner->refresh();
+        $this->assertSame('08031234567', $winner->phone);
+        $this->assertSame('Airtel', $winner->network);
+        $this->assertNotNull($winner->claimed_at);
+
+        // Claimed but not credited: a confirmation, and the form stays to fix a typo.
+        $this->actingAs($fan)->get(route('griot.claim', 'GRIOT-AB123'))->assertSee('We received your details')
+            ->assertSee('value="08031234567"', false)->assertSee('Update my details');
+        $this->actingAs($fan)->get('/beat-the-griot')->assertSee('Your claim details are saved');
+        $this->actingAs($fan)->post(route('griot.claim.store', 'GRIOT-AB123'), ['phone' => '09121234567', 'network' => 'Glo']);
+        $this->assertSame('09121234567', $winner->fresh()->phone);
+    }
+
+    public function test_claim_rejects_bad_numbers_and_networks(): void
+    {
+        $challenge = $this->round();
+        $fan = User::factory()->create();
+        $winner = GriotChallengeWinner::create(['griot_challenge_id' => $challenge->id, 'user_id' => $fan->id, 'code' => 'GRIOT-AB123']);
+        $url = route('griot.claim.store', 'GRIOT-AB123');
+
+        foreach (['12345', '0803123456', '080312345678', '07131234567', '+44 7700 900123', '2340803123456', 'phone number', ''] as $bad) {
+            $this->actingAs($fan)->post($url, ['phone' => $bad, 'network' => 'MTN'])->assertSessionHasErrors('phone');
+        }
+        foreach (['Vodafone', '', 'mtn'] as $bad) {
+            $this->actingAs($fan)->post($url, ['phone' => '08031234567', 'network' => $bad])->assertSessionHasErrors('network');
+        }
+        $this->assertNull($winner->fresh()->claimed_at);
+
+        foreach (['07031234567', '0813 123 4567', '2349011234567', '+2348031234567'] as $good) {
+            $this->actingAs($fan)->post($url, ['phone' => $good, 'network' => 'MTN'])->assertSessionHasNoErrors();
+        }
+        $this->assertSame('08031234567', $winner->fresh()->phone);
+    }
+
+    public function test_a_credited_winner_cannot_change_their_claim(): void
+    {
+        $challenge = $this->round();
+        $fan = User::factory()->create();
+        $winner = GriotChallengeWinner::create(['griot_challenge_id' => $challenge->id, 'user_id' => $fan->id, 'code' => 'GRIOT-AB123',
+            'phone' => '08031234567', 'network' => 'MTN', 'claimed_at' => now(), 'credited_at' => now()]);
+
+        $this->actingAs($fan)->post(route('griot.claim.store', 'GRIOT-AB123'), ['phone' => '09011234567', 'network' => 'Glo'])
+            ->assertRedirect(route('griot.claim', 'GRIOT-AB123'))->assertSessionHas('griot_claim', fn ($m) => str_contains($m, 'already been credited'));
+        $this->assertSame('08031234567', $winner->fresh()->phone);
+        $this->assertSame('MTN', $winner->fresh()->network);
+        $this->actingAs($fan)->get(route('griot.claim', 'GRIOT-AB123'))->assertSee('Credited to MTN 08031234567')->assertDontSee('Claim my data');
+    }
+
+    public function test_admin_sees_points_claims_and_resends_the_winner_email(): void
+    {
+        Mail::fake();
+        $challenge = $this->round();
+        $challenge->update(['status' => 'scored', 'griot_points' => 2]);
+        $claimer = User::factory()->create(['name' => 'Kemi Adeyemi', 'email' => 'kemi@example.com']);
+        $quiet = User::factory()->create(['name' => 'Tunde Bakare', 'email' => 'tunde@example.com']);
+        $paid = User::factory()->create(['name' => 'Ada Obi']);
+        foreach ([[$claimer, 5], [$quiet, 4], [$paid, 6]] as [$u, $p]) {
+            \App\Models\GriotChallengeEntry::create(['griot_challenge_id' => $challenge->id, 'user_id' => $u->id, 'points' => $p, 'beat' => true]);
+        }
+        $claimed = GriotChallengeWinner::create(['griot_challenge_id' => $challenge->id, 'user_id' => $claimer->id, 'code' => 'GRIOT-CLAIM',
+            'phone' => '08031234567', 'network' => 'Glo', 'claimed_at' => now()]);
+        $unclaimed = GriotChallengeWinner::create(['griot_challenge_id' => $challenge->id, 'user_id' => $quiet->id, 'code' => 'GRIOT-QUIET']);
+        $credited = GriotChallengeWinner::create(['griot_challenge_id' => $challenge->id, 'user_id' => $paid->id, 'code' => 'GRIOT-PAID1',
+            'phone' => '09011234567', 'network' => 'MTN', 'credited_at' => now()]);
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $html = $this->actingAs($admin)->get('/admin/griot')->assertOk()
+            ->assertSee('5 vs 2')->assertSee('4 vs 2')->assertSee('6 vs 2')
+            ->assertSee('Claimed')->assertSee('Unclaimed')->assertSee('Credited')
+            ->assertSee('08031234567')->assertSee('value="08031234567"', false)
+            ->assertSee('<option selected>Glo</option>', false)
+            ->assertSee(route('admin.griot.resend-email', $claimed), false)
+            ->assertSee(route('admin.griot.resend-email', $unclaimed), false)
+            ->assertDontSee(route('admin.griot.resend-email', $credited), false)
+            ->getContent();
+        $this->assertSame(2, substr_count($html, 'Resend winner email'));
+
+        $this->actingAs($admin)->post(route('admin.griot.resend-email', $unclaimed))->assertRedirect()
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'GRIOT-QUIET') && str_contains($m, 'tunde@example.com'));
+        Mail::assertSent(GriotWinnerEmail::class, fn (GriotWinnerEmail $m) => $m->hasTo('tunde@example.com') && $m->points === 4);
+        $this->assertNotNull($unclaimed->fresh()->winner_emailed_at);
+        $this->actingAs($admin)->get('/admin/griot')->assertSee('Emailed');
+
+        // A credited winner is not emailed again.
+        $this->actingAs($admin)->post(route('admin.griot.resend-email', $credited))->assertRedirect()->assertSessionHas('success', fn ($m) => str_contains($m, 'already credited'));
+        Mail::assertSent(GriotWinnerEmail::class, 1);
+
+        $this->actingAs($claimer)->post(route('admin.griot.resend-email', $unclaimed))->assertForbidden();
+    }
+
+    public function test_public_winner_instructions_mention_the_email_claim_link(): void
+    {
+        $challenge = $this->round();
+        $challenge->update(['status' => 'scored', 'griot_points' => 2, 'players' => 1, 'beaters' => 1]);
+        $fan = User::factory()->create();
+        GriotChallengeWinner::create(['griot_challenge_id' => $challenge->id, 'user_id' => $fan->id, 'code' => 'GRIOT-AB123']);
+
+        $this->get('/beat-the-griot')->assertOk()
+            ->assertSee('check your email or your Matchday inbox for your code and claim link', false)
+            ->assertSee('Instagram')->assertSee('X (', false);
+        $this->actingAs($fan)->get('/beat-the-griot')->assertSee('You won 1GB of data!')->assertSee('GRIOT-AB123')
+            ->assertSee(route('griot.claim', 'GRIOT-AB123'), false)->assertSee('we emailed it to you too')
+            ->assertSee(config('social.accounts.x.handle'))->assertSee(config('social.accounts.instagram.handle'));
+    }
+
     public function test_a_postponed_match_is_void(): void
     {
         $challenge = $this->round();
@@ -310,6 +493,25 @@ class GriotChallengeTest extends TestCase
         $this->get(route('matches.banter', ['match' => $upcoming, 'side' => 'home', 'voice' => 'en']))->assertNotFound();
         config(['griot_challenge.banter' => false]);
         $this->get(route('matches.show', $match))->assertOk()->assertDontSee('Send the banter');
+    }
+
+    /** A round scored by `griot:challenge`: $winners fans call 2–1 (beating the Griot's 1–0), $losers call 0–2. */
+    private function scoredRound(int $winners, int $losers): array
+    {
+        $challenge = $this->round();
+        $challenge->picks()->update(['home_pick' => 1, 'away_pick' => 0]);
+        $recorder = app(MatchPredictionRecorder::class);
+        $fans = User::factory()->count($winners + $losers)->create();
+        foreach ($challenge->picks as $pick) {
+            foreach ($fans as $i => $fan) {
+                $recorder->record($fan, $pick->match, $i < $winners ? 2 : 0, $i < $winners ? 1 : 2);
+            }
+            FootballMatch::withoutEvents(fn () => $pick->match->forceFill(['status' => 'FINISHED', 'home_score' => 2, 'away_score' => 1])->save());
+        }
+        $this->travelTo(Carbon::parse('2026-11-09 23:00:00', 'UTC'));
+        $this->artisan('griot:challenge')->assertSuccessful();
+
+        return [$challenge, $fans];
     }
 
     private function round(): GriotChallenge

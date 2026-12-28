@@ -10,7 +10,11 @@ class GriotChallengeWinner extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['credited_at' => 'datetime'];
+    protected $casts = [
+        'credited_at' => 'datetime',
+        'claimed_at' => 'datetime',
+        'winner_emailed_at' => 'datetime',
+    ];
 
     public function user(): BelongsTo
     {

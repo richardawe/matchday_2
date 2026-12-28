@@ -122,7 +122,9 @@ Route::get('/matches/{match}/banter/{side}/{voice}.png', [App\Http\Controllers\M
 // Beat the Griot (GRIOT_CHALLENGE).
 Route::get('/beat-the-griot', [App\Http\Controllers\GriotChallengeController::class, 'show'])->name('griot.challenge');
 Route::post('/beat-the-griot', [App\Http\Controllers\GriotChallengeController::class, 'store'])->middleware('throttle:20,1')->name('griot.calls');
-Route::get('/beat-the-griot/{challenge}/{kind}.png', [App\Http\Controllers\GriotChallengeController::class, 'card'])->where('kind', 'calls|verdict')->name('griot.card');
+Route::get('/beat-the-griot/claim/{code}', [App\Http\Controllers\GriotChallengeController::class, 'showClaim'])->middleware('auth')->name('griot.claim');
+Route::post('/beat-the-griot/claim/{code}', [App\Http\Controllers\GriotChallengeController::class, 'storeClaim'])->middleware(['auth', 'throttle:20,1'])->name('griot.claim.store');
+Route::get('/beat-the-griot/{challenge}/{kind}.png',[App\Http\Controllers\GriotChallengeController::class, 'card'])->where('kind', 'calls|verdict')->name('griot.card');
 Route::redirect('/griot', '/beat-the-griot');
 // An extensionless URL avoids the host's static MP4 cache, which strips range requests: iPhones
 // then can't play the reel and Buffer can't read it.
