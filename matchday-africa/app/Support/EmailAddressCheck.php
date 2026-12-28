@@ -10,7 +10,7 @@ use Closure;
  */
 class EmailAddressCheck
 {
-    /** Common disposable and throwaway mail domains. */
+    /** Common disposable and throwaway mail domains; the full maintained list is DisposableDomains. */
     public const DISPOSABLE = [
         '10minutemail.com', '10minutemail.net', '20minutemail.com', '33mail.com', 'anonaddy.me', 'burnermail.io',
         'byom.de', 'discard.email', 'dispostable.com', 'dropmail.me', 'emailondeck.com',
@@ -55,6 +55,9 @@ class EmailAddressCheck
     public static function disposable(string $domain): bool
     {
         $domain = strtolower(rtrim($domain, '.'));
+        if (DisposableDomains::contains($domain)) {
+            return true; // the bundled maintained list (includes the short list below)
+        }
         foreach (self::DISPOSABLE as $bad) {
             if ($domain === $bad || str_ends_with($domain, '.'.$bad)) {
                 return true;

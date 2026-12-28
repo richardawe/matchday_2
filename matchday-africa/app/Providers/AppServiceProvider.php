@@ -45,6 +45,11 @@ class AppServiceProvider extends ServiceProvider
             ->by('agent:'.($request->bearerToken() ? hash('sha256', $request->bearerToken()) : $request->ip())));
         \Illuminate\Support\Facades\RateLimiter::for('agent-api-write', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinute((int) config('agent.writes_per_minute', 20))
             ->by('agent-write:'.hash('sha256', (string) $request->bearerToken())));
+        // Account signup (POST /register) and the War council signup, per visitor IP.
+        \Illuminate\Support\Facades\RateLimiter::for('register', fn ($request) => [
+            \Illuminate\Cache\RateLimiting\Limit::perMinute(5)->by('register-minute:'.$request->ip()),
+            \Illuminate\Cache\RateLimiting\Limit::perHour(20)->by('register-hour:'.$request->ip()),
+        ]);
         \Illuminate\Support\Facades\RateLimiter::for('social-queue-write', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(30)->by($request->ip()));
 
         // A visitor's guest picks and league invite follow them into their account.

@@ -22,6 +22,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(\App\Http\Middleware\CompressResponse::class);
         // First of all: http → https and /index.php/<path> → /<path>, one 301.
         $middleware->prepend(\App\Http\Middleware\CanonicalUrl::class);
+        // Before everything: the real visitor IP behind Cloudflare (only from Cloudflare peers, never spoofable).
+        $middleware->prepend(\App\Http\Middleware\CloudflareClientIp::class);
         $middleware->web(append: [\App\Http\Middleware\CaptureAttribution::class, \App\Http\Middleware\SiteStylePreview::class, \App\Http\Middleware\PublicPageCache::class]);
         $middleware->alias([
             'admin' => \App\Http\Middleware\AdminMiddleware::class,

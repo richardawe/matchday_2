@@ -106,6 +106,9 @@
                 <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2" />
             </div>
 
+            <input type="text" name="website" tabindex="-1" autocomplete="off" class="md-hp" aria-hidden="true">
+            @include('partials.turnstile')
+
             <!-- Submit Button -->
             <button type="submit" 
                 id="register-submit-button"
